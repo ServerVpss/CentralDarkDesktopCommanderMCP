@@ -1,4 +1,6 @@
-# Desktop Commander Remote MCP
+# Desktop Commander Remote MCP — referência upstream
+
+> **Estado do fork CentralDark:** as instruções abaixo descrevem o upstream e não autorizam iniciar o cliente original. Para o fork, use a CLI própria documentada em [centraldark/README.md](../../centraldark/README.md). O backend confiável é exclusivamente `https://mcp.centralldark.com`, com o projeto Supabase fixado em `centraldark/remote-config.mjs`. O perfil local é `~/.centraldark-remote-device`; não reutiliza sessões upstream ou sem vínculo explícito de origem. `remote --check` valida a configuração, não a execução. O pareamento e o transporte produtivo continuam sujeitos às provas e aos gates existentes. A integração remota real ainda não está liberada.
 
 Desktop Commander Remote MCP lets web-based AI clients such as **ChatGPT** and **Claude** use Desktop Commander tools on your computer. The Remote Device is a local process that connects your machine to the Desktop Commander Remote MCP service; commands still execute locally under your user account.
 

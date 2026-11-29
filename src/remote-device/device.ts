@@ -16,7 +16,7 @@ import { observeTransport } from './transport-telemetry.js';
 import { startTerminalTimestamps } from '../utils/terminal-timestamps.js';
 import { VERSION } from '../version.js';
 import { rolloutManager } from './rollouts.js';
-import { DEFAULT_REMOTE_SERVER_URL, type RemoteAuthContext, getRemoteDeviceConfigPath, savedSessionMatchesContext, validateRemoteAuthContext, validateRemoteServerUrl } from './remote-utils.js';
+import { DEFAULT_REMOTE_SERVER_URL, SUPABASE1_ORIGIN, type RemoteAuthContext, getRemoteDeviceConfigPath, savedSessionMatchesContext, validateRemoteAuthContext, validateRemoteServerUrl } from './remote-utils.js';
 
 export { getRemoteDeviceConfigPath };
 
@@ -95,12 +95,12 @@ export async function logoutRemoteDevice(
 				const backend = validateRemoteServerUrl(
 					process.env.MCP_SERVER_URL || DEFAULT_REMOTE_SERVER_URL,
 				);
-				// Logout sends a bearer token too: refuse to send a saved session to
-				// a different MCP backend. Only the pinned hosted origin may use an
-				// old, unbound device.json from before this security fix.
-				if (config.authContext === undefined
-					? backend.origin !== DEFAULT_REMOTE_SERVER_URL
-					: config.authContext?.serverOrigin !== backend.origin) {
+				// Revoke only a session bound to this fork's exact server and project.
+				// Never send an unbound upstream session to a new credential recipient.
+				if (!savedSessionMatchesContext(config.authContext, {
+					serverOrigin: backend.origin,
+					supabaseUrl: SUPABASE1_ORIGIN,
+				})) {
 					throw new Error("Saved session belongs to another or unknown backend; credentials were kept");
 				}
 				const revoke = () =>

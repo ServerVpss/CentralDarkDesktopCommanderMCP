@@ -1,12 +1,10 @@
 import os from "node:os";
 import path from "node:path";
 
-/** This is the hosted MCP API, not a value learned from /api/mcp-info. */
-export const DEFAULT_REMOTE_SERVER_URL = "https://mcp.desktopcommander.app";
-/** Trusted project endpoints; never learned from /api/mcp-info. */
-export const SUPABASE1_ORIGIN = "https://olvbkozcufcbptfogatw.supabase.co";
-export const SUPABASE2_ORIGIN = "https://xnalhwxchxhthlmzkhal.supabase.co";
-export const SUPABASE3_ORIGIN = "https://example.supabase.co";
+/** CentralDark public MCP API; never learn a credential recipient from /api/mcp-info. */
+export const DEFAULT_REMOTE_SERVER_URL = "https://mcp.centralldark.com";
+/** CentralDark Supabase project; never learned from remote metadata. */
+export const SUPABASE1_ORIGIN = "https://lyoigsqluyktoclwdaft.supabase.co";
 
 export interface RemoteAuthContext {
     serverOrigin: string;
@@ -49,15 +47,10 @@ function parseTrustedEndpoint(value: unknown, label: string): URL {
 /** Validate before requesting configuration or sending any device credentials. */
 export function validateRemoteServerUrl(value: string): URL {
     const url = parseTrustedEndpoint(value, "MCP_SERVER_URL");
-    // Match a complete DNS label so lookalikes such as evildesktopcommander.app
-    // and desktopcommander.app.example.com cannot become credential recipients.
-    const isDesktopCommanderHost = url.hostname === "desktopcommander.app" ||
-        url.hostname.endsWith(".desktopcommander.app");
-    if (!isDesktopCommanderHost && !LOCAL_BACKEND_HOSTNAMES.includes(url.hostname)) {
-        throw new Error("Unsafe MCP_SERVER_URL: use desktopcommander.app, one of its subdomains, or a supported local host");
-    }
-    if (url.pathname !== "/") {
-        throw new Error("Unsafe MCP_SERVER_URL: paths are not supported");
+    // This distribution is fail-closed: never send CentralDark credentials to
+    // upstream Desktop Commander, a lookalike, or a local development listener.
+    if (url.origin !== DEFAULT_REMOTE_SERVER_URL || url.pathname !== "/") {
+        throw new Error("Unsafe MCP_SERVER_URL: only https://mcp.centralldark.com is allowed");
     }
     return url;
 }
@@ -71,10 +64,8 @@ export function validateRemoteAuthContext(serverUrl: string, supabaseUrl: unknow
     const server = validateRemoteServerUrl(serverUrl);
     const auth = parseTrustedEndpoint(supabaseUrl, "Supabase URL");
     // Compare the complete origin, including scheme and port; paths are never endpoints.
-    if ((auth.origin !== SUPABASE1_ORIGIN && auth.origin !== SUPABASE2_ORIGIN &&
-        auth.origin !== SUPABASE3_ORIGIN) ||
-        auth.pathname !== "/") {
-        throw new Error("Unsafe Supabase URL: only the supabase1, supabase2, and supabase3 project URLs are allowed, without paths");
+    if (auth.origin !== SUPABASE1_ORIGIN || auth.pathname !== "/") {
+        throw new Error("Unsafe Supabase URL: only the CentralDark project URL is allowed, without paths");
     }
     return {
         serverOrigin: server.origin,
@@ -82,12 +73,10 @@ export function validateRemoteAuthContext(serverUrl: string, supabaseUrl: unknow
     };
 }
 
-/** Legacy unbound sessions may be restored ONLY against the original default MCP/supabase1 pair. */
+/** This fork never attributes an unbound upstream session to CentralDark. */
 export function savedSessionMatchesContext(saved: unknown, expected: RemoteAuthContext): boolean {
-    if (saved === undefined) {
-        return expected.serverOrigin === DEFAULT_REMOTE_SERVER_URL &&
-            expected.supabaseUrl === SUPABASE1_ORIGIN;
-    }
+    if (expected.serverOrigin !== DEFAULT_REMOTE_SERVER_URL ||
+        expected.supabaseUrl !== SUPABASE1_ORIGIN) return false;
     if (!saved || typeof saved !== "object" || Array.isArray(saved)) return false;
     const previous = saved as Partial<RemoteAuthContext>;
     return previous.serverOrigin === expected.serverOrigin &&
@@ -102,7 +91,8 @@ export function getRemoteDeviceConfigDirectory(home = os.homedir()): string {
     // } else if (process.env.DC_ENV === "development") {
     //     suffix = "-dev";
     // }
-    return path.join(home, `.desktop-commander-device${suffix}`);
+    // Keep the upstream profile untouched, including old unbound sessions.
+    return path.join(home, `.centraldark-remote-device${suffix}`);
 }
 
 export function getRemoteDeviceConfigPath(home = os.homedir()): string {

@@ -24,31 +24,25 @@ for (const value of [
 console.log('PASS remote utilities: local HTTP hosts allowed, other hosts and protocols rejected');
 
 for (const value of [
-  'https://desktopcommander.app', 'https://mcp.desktopcommander.app',
-  'https://staging-mcp.desktopcommander.app', 'https://dev.desktopcommander.app',
-  'https://mcp.dev.eu.desktopcommander.app:8443', 'https://MCP.STAGING.DESKTOPCOMMANDER.APP/',
-  'http://localhost:3007', 'http://127.0.0.1:3007',
-  'http://[::1]:3007', 'http://mcp.localhost:3007',
-  'https://localhost:3007', 'https://127.0.0.1:3007',
-  'https://[::1]:3007', 'https://mcp.localhost:3007',
+  'https://mcp.centralldark.com', 'https://MCP.CENTRALLDARK.COM:443/',
 ]) {
-  assert.equal(validateRemoteServerUrl(value).origin, new URL(value).origin, value);
+  assert.equal(validateRemoteServerUrl(value).origin, 'https://mcp.centralldark.com', value);
 }
 
 for (const value of [
-  'https://custom.example', 'https://evildesktopcommander.app',
-  'https://desktopcommander.app.example.com', 'https://mcp.desktopcommander.app.example.com',
-  'https://desktopcommander-app.com', 'https://desktopcommander.app@evil.example',
-  'https://localhost.example.com', 'https://192.168.1.10',
-  'http://mcp.desktopcommander.app', 'http://other.localhost',
-  'https://user:pass@staging.desktopcommander.app',
-  'https://staging.desktopcommander.app/path',
-  'https://staging.desktopcommander.app/?token=1', 'https://staging.desktopcommander.app/#hash',
+  'https://desktopcommander.app', 'https://mcp.desktopcommander.app',
+  'https://staging-mcp.desktopcommander.app', 'https://mcp.centralldark.com.attacker.example',
+  'https://staging.mcp.centralldark.com', 'https://mcp.centralldark.com:8443',
+  'http://mcp.centralldark.com', 'http://localhost:3007',
+  'http://127.0.0.1:3007', 'http://[::1]:3007', 'http://mcp.localhost:3007',
+  'https://localhost:3007', 'https://custom.example',
+  'https://user:pass@mcp.centralldark.com', 'https://mcp.centralldark.com/path',
+  'https://mcp.centralldark.com/?changed=1', 'https://mcp.centralldark.com/#hash',
   'file:///etc/passwd', 'not-a-url',
 ]) {
   assert.throws(() => validateRemoteServerUrl(value), /Unsafe|Invalid/, value);
 }
-console.log('PASS remote utilities: MCP endpoints allow owned subdomains and local hosts, rejecting lookalikes and unsafe URLs');
+console.log('PASS remote utilities: exact CentralDark origin; upstream, local and lookalike origins rejected');
 
 const originalNodeEnv = process.env.NODE_ENV;
 const originalIsStaging = process.env.IS_STAGING;
@@ -58,12 +52,12 @@ try {
   process.env.NODE_ENV = 'production';
   process.env.IS_STAGING = 'true';
   for (const [dcEnv, directory] of [
-    [undefined, '.desktop-commander-device'],
-    ['', '.desktop-commander-device'],
-    ['production', '.desktop-commander-device'],
-    ['development', '.desktop-commander-device'],
-    ['staging', '.desktop-commander-device'],
-    ['test', '.desktop-commander-device'],
+    [undefined, '.centraldark-remote-device'],
+    ['', '.centraldark-remote-device'],
+    ['production', '.centraldark-remote-device'],
+    ['development', '.centraldark-remote-device'],
+    ['staging', '.centraldark-remote-device'],
+    ['test', '.centraldark-remote-device'],
   ]) {
     if (dcEnv === undefined) delete process.env.DC_ENV;
     else process.env.DC_ENV = dcEnv;

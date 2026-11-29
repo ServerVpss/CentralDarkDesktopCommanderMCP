@@ -118,7 +118,7 @@ try {
       const second = await enrollMqttDevice(profile);
       assert.equal(calls, 1, 'a process restart uses the persisted successful enrollment');
       const saved = await cache();
-      assert.equal(saved.folder, path.join(testHome, '.desktop-commander-device', '.mqtt'));
+      assert.equal(saved.folder, path.join(testHome, '.centraldark-remote-device', '.mqtt'));
       const csr = forge.pki.certificationRequestFromPem(sent.csr);
       assert.ok(csr.verify());
       const csrPublicKey = createPublicKey(forge.pki.publicKeyToPem(csr.publicKey));
@@ -138,7 +138,7 @@ try {
 
   await check('DC_ENV shares one folder; only the same backend origin reuses credentials', async () => {
     const profile = options();
-    const folder = path.join(testHome, '.desktop-commander-device', '.mqtt');
+    const folder = path.join(testHome, '.centraldark-remote-device', '.mqtt');
     const keys = new Set();
     let calls = 0;
     let enrollments = 0;

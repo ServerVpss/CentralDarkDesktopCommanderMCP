@@ -112,8 +112,8 @@ async function makeDevice(configPath) {
     device.configPath = configPath;
     // A real device gets this only after validating /api/mcp-info.
     device.trustedAuthContext = {
-      serverOrigin: 'https://mcp.desktopcommander.app',
-      supabaseUrl: 'https://olvbkozcufcbptfogatw.supabase.co',
+      serverOrigin: 'https://mcp.centralldark.com',
+      supabaseUrl: 'https://lyoigsqluyktoclwdaft.supabase.co',
     };
 
     const client = makeFakeClient();
@@ -196,8 +196,8 @@ await test('a restart loads the rotated token, not the one the process started w
     const restarted = new MCPDevice();
     restarted.configPath = configPath;
     restarted.trustedAuthContext = {
-      serverOrigin: 'https://mcp.desktopcommander.app',
-      supabaseUrl: 'https://olvbkozcufcbptfogatw.supabase.co',
+      serverOrigin: 'https://mcp.centralldark.com',
+      supabaseUrl: 'https://lyoigsqluyktoclwdaft.supabase.co',
     };
     const loaded = await restarted.loadPersistedConfig();
 
