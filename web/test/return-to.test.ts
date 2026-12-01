@@ -148,3 +148,19 @@ test("fallback Codex navega na mesma aba, sem janela auxiliar e sem substituir c
     if(oldWindow)Object.defineProperty(globalThis,"window",oldWindow);else Reflect.deleteProperty(globalThis,"window");
   }
 });
+
+
+test("OpenBot usa somente o callback nativo registrado, sem trocar esquema, host, caminho ou state",()=>{
+  for (const registered of ["openbot://mcp-auth", "openbot://mcp-auth/"]) {
+    const request = new URLSearchParams({client_id:"mcp_fixture",redirect_uri:registered,state:"fixture-state"});
+    const valid = registered + "?code=fixture-code&state=fixture-state&iss=https%3A%2F%2Fmcp.centralldark.com";
+    assert.equal(validatedOAuthCallback(valid,request).href,valid);
+    for (const invalid of [valid.replace("openbot:","other:"),valid.replace("mcp-auth","other"),valid.replace("mcp-auth","mcp-auth/other"),valid.replace("mcp-auth","attacker@mcp-auth"),valid.replace("fixture-state","wrong"),valid+"#unexpected",valid+"&code=duplicate",valid.replace("code=fixture-code","code=")]) {
+      assert.throws(()=>validatedOAuthCallback(invalid,request));
+    }
+  }
+  for (const registered of ["other://mcp-auth","openbot://other","openbot://mcp-auth/other","openbot://mcp-auth:123","openbot://attacker@mcp-auth"]) {
+    const request=new URLSearchParams({client_id:"mcp_fixture",redirect_uri:registered,state:"fixture"});
+    assert.throws(()=>validatedOAuthCallback(registered+"?code=fixture&state=fixture",request));
+  }
+});

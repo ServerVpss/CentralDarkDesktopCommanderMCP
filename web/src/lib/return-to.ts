@@ -52,8 +52,13 @@ export function isLoopbackOAuthCallback(value: string): boolean {
 export function validatedOAuthCallback(value: string, request: URLSearchParams): URL {
   const destination = new URL(value);
   const expected = new URL(request.get("redirect_uri") || "");
-  if (destination.origin !== expected.origin || destination.pathname !== expected.pathname
-      || !["https:", "http:"].includes(destination.protocol)
+  // Private-use URI: permit only the OpenBot callback already validated by the OAuth server.
+  // Custom schemes have origin "null"; compare protocol and host explicitly.
+  const openBotCallback = expected.protocol === "openbot:" && expected.host === "mcp-auth"
+      && ["", "/"].includes(expected.pathname) && !expected.username && !expected.password && !expected.hash;
+  const allowedProtocol = ["https:", "http:"].includes(destination.protocol) || openBotCallback;
+  if (!allowedProtocol || destination.protocol !== expected.protocol || destination.host !== expected.host
+      || destination.origin !== expected.origin || destination.pathname !== expected.pathname
       || destination.username || destination.password || destination.hash !== expected.hash
       || destination.searchParams.getAll("code").length !== 1 || !destination.searchParams.get("code")
       || destination.searchParams.has("error")
