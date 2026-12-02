@@ -1,5 +1,19 @@
 # CentralDark Desktop Commander MCP
 
+## CentralDark — distribuição e evolução conjunta
+
+Este fork preserva o projeto original Desktop Commander MCP e sua licença MIT. A implementação CentralDark está na [branch de desenvolvimento](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/tree/centraldark/remote-pairing-web); esta main mantém o índice de distribuição sem declarar que a integração em desenvolvimento já foi incorporada ao seu código.
+
+- [Baixar plugin CentralDark v0.1.5 (ZIP)](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/download/plugin-v0.1.5/CentralDark-Plugin.zip) · [Release de teste](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/plugin-v0.1.5).
+- Endpoint MCP: `https://mcp.centralldark.com/api/mcp`.
+- Pareamento NPX de teste comprovado; instalação/OAuth do plugin, sessão persistente, transporte remoto próprio e Agente Remoto integrado ainda pendentes. Pacote NPM próprio ainda não publicado.
+
+**Regra permanente — conjunto inteiro:** alterações que afetem a integração exigem evolução coordenada do MCP, login/consentimento, página web, plugin completo, pacote NPX completo e Agente Remoto/instalador conforme as dependências reais. Reutilizar o motor existente, alterar somente fontes afetados, reconstruir os artefatos completos, validar a compatibilidade do conjunto, criar releases versionados com hashes e revisão fonte e atualizar este README. Não substituir releases antigos nem distribuir arquivos soltos como pacote completo. Interface em português natural; NPX mantém termos técnicos seguidos de explicação humana. [Contrato canônico da CentralDark](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/DOMINIOS/API-CENTRALDARK.md#evolucao-conjunta-da-distribuicao).
+
+## Documentação do projeto original
+
+### Search, update, manage files and run terminal commands with AI
+
 ### Pesquise, atualize e gerencie arquivos e execute comandos no terminal com IA
 
 > Fork do [Desktop Commander MCP](https://github.com/wonderwhy-er/DesktopCommanderMCP), de Eduards Ruzga e colaboradores, sob licença MIT. Mantemos a compatibilidade com o original e as atribuições. Os selos, estatísticas, integrações e depoimentos abaixo são do projeto original, não certificações nem números de uso da CentralDark.
@@ -695,22 +709,16 @@ Formato de bloco de pesquisa/substituição:
 
 ```
 filepath.ext
-<<<<<<< SEARCH
 conteúdo a localizar
-=======
 novo conteúdo
->>>>>>> REPLACE
 ```
 
 Exemplo:
 
 ```
 src/main.js
-<<<<<<< SEARCH
 console.log("old message");
-=======
 console.log("new message");
->>>>>>> REPLACE
 ```
 
 ### Recursos aprimorados da edição por blocos
