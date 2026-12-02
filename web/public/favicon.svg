@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.2" color="oklch(0.82 0.15 88)">
+  <!-- Recurso derivado de src/components/centraldark-eye.tsx; fonte original: BridgePanel.jsx, blob 6a53949a1c973dc3b41a407ab7bfe74f9c30c129. Nao redesenhar. -->
+  <circle cx="16" cy="16" r="12"/>
+  <path d="M5.5 16c5.5-7 15.5-7 21 0-5.5 7-15.5 7-21 0Z"/>
+  <circle cx="16" cy="16" r="3.7"/>
+  <path d="M16 1v4m0 22v4M1 16h4m22 0h4"/>
+</svg>

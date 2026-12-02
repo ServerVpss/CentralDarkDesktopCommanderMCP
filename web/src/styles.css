@@ -104,3 +104,18 @@
 @utility shadow-deep { box-shadow: var(--shadow-deep); }
 @utility panel-gold { border:1px solid var(--border); border-radius:var(--radius-xl); background:var(--gradient-surface); box-shadow:var(--shadow-neon); }
 @utility glow-gold { box-shadow: var(--shadow-neon); }
+
+/* Moldura compacta derivada do owner Halo src/App.css (ee3335aa).
+   Reutiliza os tokens existentes; nao cria outra paleta nem geometria. */
+.cd-eye-frame {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  color: var(--gold, oklch(0.82 0.15 88));
+  background: var(--vscode-editor-background, var(--background));
+  border: 1px solid color-mix(in oklab, currentColor 40%, transparent);
+}

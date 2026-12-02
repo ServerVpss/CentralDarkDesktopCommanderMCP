@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Check, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 
 
 
@@ -27,18 +28,7 @@ const CAMPOS = [
 const CLIENTE_VSCODE = "centraldark.centraldark-vscode-restore";
 const CLIENTE_BRIDGE = "centraldark.remote-bridge";
 
-function MarcaROV() {
-  // Mesmo SVG do template ROV CentralDark · OS (E:/CentralDark/.../ROV-CentralDark-Templates).
-  return (
-    <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.2"
-      className="size-[25px]" aria-hidden="true">
-      <circle cx="16" cy="16" r="12" />
-      <path d="M5.5 16c5.5-7 15.5-7 21 0-5.5 7-15.5 7-21 0Z" />
-      <circle cx="16" cy="16" r="3.7" />
-      <path d="M16 1v4m0 22v4M1 16h4m22 0h4" />
-    </svg>
-  );
-}
+
 
 export default function AutorizarMcp() {
   const [params, alterarParams] = useState<URLSearchParams | null>(null);
@@ -284,9 +274,7 @@ export default function AutorizarMcp() {
         <div className="h-0.5 bg-gradient-to-r from-gold/20 via-gold to-gold/20" aria-hidden="true" />
         <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6">
           <header className="flex items-center gap-3">
-            <div className="grid size-[38px] shrink-0 place-items-center rounded-[11px] border border-gold/40 bg-background text-gold">
-              <MarcaROV />
-            </div>
+            <CentralDarkEyeFrame />
             <div>
               <strong className="block text-[16px] font-semibold leading-tight tracking-tight">CentralDark</strong>
               <small className="block font-mono text-[9px] tracking-widest text-muted-foreground">CENTRALDARK · OS</small>
