@@ -9,7 +9,7 @@
           ]
         }
       },
-      "image": "centraldark/mcp:prod-github-complete",
+      "image": "centraldark/mcp:prod-catalog-contract-20261212",
       "pull_policy": "never",
       "ports": [
         "127.0.0.1:9100:9100"
