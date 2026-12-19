@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import Auth from "./routes/auth";
+import Account from "./routes/account";
 import Landing from "./routes/landing";
 import Consent from "./routes/mcp-autorizar";
 import Callback from "./routes/auth.callback";
@@ -15,11 +16,13 @@ function Home() {
     const {data} = supabase.auth.onAuthStateChange((_, session)=>setSignedIn(Boolean(session)));
     return ()=>{ active=false; data.subscription.unsubscribe(); };
   },[]);
+  React.useEffect(() => { if (signedIn && window.location.hash === "#conectar") window.location.replace("/conta"); }, [signedIn]);
   return <Landing signedIn={signedIn} onSignOut={async()=>{const {error}=await supabase.auth.signOut({scope:"local"});return !error;}} />;
 }
 function App() {
   if (!configReady()) return <main className="grid min-h-dvh place-items-center px-4"><section className="panel-gold max-w-md p-7" role="alert"><h1 className="text-xl font-semibold text-gold">CentralDark · MCP</h1><p className="mt-3">Publicação em preparação. A autenticação ainda não foi configurada neste ambiente.</p></section></main>;
   switch(window.location.pathname) {
+    case "/conta": return <Account />;
     case "/auth": return <Auth />;
     case "/auth/callback": return <Callback />;
     case "/reset-password": return <Reset />;

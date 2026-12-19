@@ -38,7 +38,7 @@ export function finishAuth() {
     target = safePairingPath(sessionStorage.getItem(KEY) || "");
     sessionStorage.removeItem(KEY);
   } catch { /* Login can still return to the home page. */ }
-  window.location.replace(target || "/");
+  window.location.replace(target || "/conta");
 }
 
 // Local OAuth uses the exact registered loopback callback, never a substitute.

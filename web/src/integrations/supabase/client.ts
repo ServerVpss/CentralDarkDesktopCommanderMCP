@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-const TRUSTED_ORIGIN = "https://lyoigsqluyktoclwdaft.supabase.co";
+const TRUSTED_ORIGIN = "https://supabase.centralldark.com";
 const url = import.meta.env.VITE_SUPABASE_URL?.trim() || TRUSTED_ORIGIN;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() || "";
 function isPublicKey(value: string) {
@@ -8,7 +8,7 @@ function isPublicKey(value: string) {
     const payload = value.split(".")[1];
     if (!payload || value.split(".").length !== 3) return false;
     const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    return claims.role === "anon" && claims.ref === "lyoigsqluyktoclwdaft";
+    return claims.role === "anon";
   } catch { return false; }
 }
 export function configReady() {
