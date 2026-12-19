@@ -1,5 +1,9 @@
 # Pacote CentralDark em preparação
 
+## Identidade do produto — CD-PRODUCT-BOUNDARY-20261219
+
+O DesktopCommanderMCP CentralDark é um produto comercial independente de acesso a dispositivos autorizados. Este fork é o owner de seu motor, cliente/instalador, site, contas, pareamento, catálogo de ferramentas do produto e administração de dispositivos próprios. A inteligência de coordenação e administração interna da CentralDark não faz parte do catálogo vendido. Cada cliente conserva seus próprios limites de acesso e dados. Infraestrutura compartilhada não concede acesso administrativo interno. Preservar os testes, controles de autorização e publicação do próprio produto; não importar o catálogo ou juiz administrativo de outro produto. Esta declaração define a finalidade e a fronteira do produto; não afirma que a integração técnica, a distribuição ou o isolamento em produção já estejam concluídos.
+
 O motor upstream e os scripts de desenvolvimento originais continuam no repositório. O pacote raiz tem nome próprio, está privado e seu binário é a CLI CentralDark. Não há publicação NPM, release ou transferência de sessões do Desktop Commander original nesta etapa.
 
 O contrato de descoberta usa GET https://mcp.centralldark.com/api/mcp-info: protocol = centraldark-device-v1, supabaseUrl = projeto CentralDark e supabasePublishableKey = chave pública. A CLI verifica exclusivamente a origem fixa e não envia tokens nem segue redirecionamentos. Por segurança, o comando remote não inicia o motor até existir a implementação validada de sessões de dispositivo segregadas; --check verifica somente descoberta, nunca prova pareamento ou conectividade.
