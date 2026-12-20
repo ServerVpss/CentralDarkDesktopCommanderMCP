@@ -1,10 +1,17 @@
-# Codespell configuration is within .codespellrc
+# Codespell configuration is within .github/codespellrc
 ---
 name: Codespell
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      contabo:
+        description: 'Use the explicitly allowlisted trusted Contabo runner'
+        type: boolean
+        required: false
+        default: false
   pull_request:
     branches: [main]
 
@@ -14,12 +21,31 @@ permissions:
 jobs:
   codespell:
     name: Check for spelling errors
-    runs-on: ubuntu-latest
+    # Ordinary pull requests and unapproved refs stay on GitHub-hosted runners.
+    # Contabo requires repository/workflow group ACL and explicit opt-in.
+    runs-on: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/codespell.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/codespell.yml@{0}', github.ref))) && 'micro' || 'ubuntu-latest' }}
+    env:
+      CENTRALDARK_TRUSTED_RUN: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/codespell.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/codespell.yml@{0}', github.ref))) }}
 
     steps:
+      - name: Validate trusted Contabo runner before checkout
+        if: env.CENTRALDARK_TRUSTED_RUN == 'true'
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = centraldark-runner-contabo-1
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(id -u)" = 1001
+          test ! -S /var/run/docker.sock
+          echo CENTRALDARK_CONTABO_RUNNER=PASS
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Annotate locations with typos
         uses: codespell-project/codespell-problem-matcher@v1
       - name: Codespell
         uses: codespell-project/actions-codespell@v2
+        with:
+          config: .github/codespellrc
