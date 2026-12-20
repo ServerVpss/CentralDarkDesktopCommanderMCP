@@ -106,6 +106,8 @@ export function createLocalNotepadCompensationAdapter({sessionFile,windows}={}) 
   return {
     ...receipts,
     captureEvidence:callId=>windows.captureEvidence(callId),
+    // Reobservacao e leitura, nunca a captura inicial que abre o Notepad.
+    observeEvidence:typeof windows.observeEvidence==="function" ? (callId,receipt)=>windows.observeEvidence(callId,receipt) : undefined,
     inspect:handle=>windows.inspect(handle),
     postClose:identity=>windows.postClose(identity),
   };
@@ -150,8 +152,7 @@ export function correlateNotepadWindow({callId,before,beforeProcesses,after,shel
 export async function compensateNotepadWindow(callId, adapter) {
   if(!uuid.test(callId || "") || !adapter || typeof adapter.load!=="function" ||
      typeof adapter.inspect!=="function" || typeof adapter.claimClose!=="function" ||
-     typeof adapter.postClose!=="function" || typeof adapter.markClosed!=="function" ||
-     typeof adapter.captureEvidence!=="function")
+     typeof adapter.postClose!=="function" || typeof adapter.markClosed!=="function")
     return invalid("ADAPTADOR_INDISPONIVEL");
   try {
   const receipt=await adapter.load(callId);
@@ -165,7 +166,9 @@ export async function compensateNotepadWindow(callId, adapter) {
   if(receipt.state==="identified") {
     // O avaliador não autoriza por si só: exige observação local completa e
     // recente, com geração da janela, identidade e estado dos documentos.
-    const evidence=await adapter.captureEvidence(callId);
+    // Sem observacao atual independente, preservar a janela e nao relancar.
+    if(typeof adapter.observeEvidence!=="function")return invalid("OBSERVACAO_ATUAL_INDISPONIVEL");
+    const evidence=await adapter.observeEvidence(callId,receipt);
     const assessment=assessNotepadCompensation(evidence);
     if(!assessment.eligible || assessment.callId!==callId)
       return invalid(assessment.status || "EVIDENCIA_INVALIDA");

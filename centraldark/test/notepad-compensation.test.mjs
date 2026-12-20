@@ -32,7 +32,8 @@ function fixture(initial=receipt()) {
   return {
     adapter:{
       load:async()=>structuredClone(saved),
-      captureEvidence:async()=>structuredClone(evidence()),
+      captureEvidence:async()=>{throw Error("COMPENSATION_MUST_NOT_LAUNCH");},
+      observeEvidence:async()=>structuredClone(evidence()),
       inspect:async()=>current && structuredClone(current),
       claimClose:async(_id,r)=>{if(saved.state!=="identified"||saved.window.hwnd!==r.window.hwnd)return false;saved.state="close_requested";return true;},
       postClose:async window=>{assert.equal(window.hwnd,"11");posts++;current=null;return true;},
@@ -102,10 +103,10 @@ test("sem adaptador e sem recibo confiável falha fechado",async()=>{
   assert.equal(f.posts,0);
 });
 test("sem geração verificada ou janela sem rascunhos comprovada não envia fechamento",async()=>{
-  const f=fixture();f.adapter.captureEvidence=async()=>{const x=evidence();x.current.windows[0].pristineTestWindowVerified=false;return x;};
+  const f=fixture();f.adapter.observeEvidence=async()=>{const x=evidence();x.current.windows[0].pristineTestWindowVerified=false;return x;};
   assert.equal((await compensateNotepadWindow(callId,f.adapter)).status,"DOCUMENT_STATE_UNPROVEN");
   assert.equal(f.posts,0);
-  const g=fixture();g.adapter.captureEvidence=async()=>{const x=evidence();x.current.windows[0].windowGenerationId="reused";return x;};
+  const g=fixture();g.adapter.observeEvidence=async()=>{const x=evidence();x.current.windows[0].windowGenerationId="reused";return x;};
   assert.equal((await compensateNotepadWindow(callId,g.adapter)).status,"WINDOW_IDENTITY_CHANGED");
   assert.equal(g.posts,0);
 });
@@ -114,7 +115,8 @@ test("candidato usa recibo em disco sem duplicar fechamento ou alterar sessão",
   const dir=await mkdtemp(join(tmpdir(),"cd-notepad-e2e-")),sessionFile=join(dir,"session.json");
   await writeFile(sessionFile,"existing-session");
   let current=structuredClone(created),posts=0;
-  const windows={captureEvidence:async()=>structuredClone(evidence()),
+  const windows={captureEvidence:async()=>{throw Error("COMPENSATION_MUST_NOT_LAUNCH");},
+    observeEvidence:async()=>structuredClone(evidence()),
     inspect:async()=>current && structuredClone(current),
     postClose:async window=>{assert.equal(window.hwnd,"11");posts++;current=null;return true;}};
   const adapter=createLocalNotepadCompensationAdapter({sessionFile,windows});
@@ -150,4 +152,12 @@ test("prepara recibo tipado no CAS e faz readback pelo mesmo call_id sem fechar 
   assert.equal(stored.window_created_at,createdMs+1);
   assert.equal(posts,0);
   assert.equal(await readFile(sessionFile,"utf8"),"existing-session");
+});
+
+
+test("compensacao sem observador atual nunca relanca nem fecha",async()=>{
+  const f=fixture();delete f.adapter.observeEvidence;let launches=0;
+  f.adapter.captureEvidence=async()=>{launches++;return evidence();};
+  assert.deepEqual(await compensateNotepadWindow(callId,f.adapter),{ok:false,status:"OBSERVACAO_ATUAL_INDISPONIVEL"});
+  assert.equal(launches,0);assert.equal(f.posts,0);assert.equal(f.state,"identified");
 });

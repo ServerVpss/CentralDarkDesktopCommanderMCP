@@ -54,6 +54,17 @@ $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 @{capturedAt=$now;sessionId="$session";processes=$processes;windows=$windows} | ConvertTo-Json -Compress -Depth 4
 `;
 const runFile = promisify(execFile);
+// O script fixo pode exceder o limite de argumentos do Windows. Entregar por stdin.
+async function runScript(exe,args,options,script) {
+  const execution=runFile(exe,args,options);
+  const input=execution.child.stdin;
+  const written=new Promise((resolve,reject)=>{
+    input.once("error",reject);
+    input.end(script,"utf8",error=>error?reject(error):resolve());
+  });
+  const [result]=await Promise.all([execution,written]);
+  return result;
+}
 
 export async function observeNotepadWindows({platform=process.platform,env=process.env,run=runFile}={}) {
   if(platform!=="win32") return {ok:false,status:"WINDOWS_REQUIRED"};
@@ -175,6 +186,7 @@ public static class CDNotepadNative {
         lock (gate) { events.Add(new long[] { hwnd.ToInt64(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }); }
       }
     };
+    long launchAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     IntPtr eventHook = SetWinEventHook(0x8000, 0x8000, IntPtr.Zero, callback, 0, 0, 0);
     if (eventHook == IntPtr.Zero) throw new InvalidOperationException("HOOK_FAILED");
     try {
@@ -199,7 +211,7 @@ public static class CDNotepadNative {
             foreach (var item in events) {
               uint pid;
               GetWindowThreadProcessId(new IntPtr(item[0]), out pid);
-              if (pid == (uint)info.pid && IsWindowVisible(new IntPtr(item[0])) && IsWindow(new IntPtr(item[0]))) {
+              if (item[1] >= launchAt && pid == (uint)info.pid && IsWindowVisible(new IntPtr(item[0])) && IsWindow(new IntPtr(item[0]))) {
                 info.hwnd = item[0];
                 info.windowCreatedMs = item[1];
                 break;
@@ -286,6 +298,7 @@ public static class CDNotepadNative {
         lock (gate) { events.Add(new long[] { hwnd.ToInt64(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }); }
       }
     };
+    long activationAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     IntPtr eventHook = SetWinEventHook(0x8000, 0x8000, IntPtr.Zero, callback, 0, 0, 0);
     if (eventHook == IntPtr.Zero) throw new InvalidOperationException("HOOK_FAILED");
     try {
@@ -294,6 +307,7 @@ public static class CDNotepadNative {
       int hr = manager.ActivateApplication(aumid, null, 0, out activated);
       if (hr < 0) Marshal.ThrowExceptionForHR(hr);
       var timer = Stopwatch.StartNew();
+      var observations = new Dictionary<long, int>();
       var msg = new MSG();
       while (timer.ElapsedMilliseconds < timeoutMs) {
         while (PeekMessage(out msg, IntPtr.Zero, 0, 0, 1)) { TranslateMessage(ref msg); DispatchMessage(ref msg); }
@@ -303,7 +317,11 @@ public static class CDNotepadNative {
             foreach (var item in events) {
               uint pid;
               GetWindowThreadProcessId(new IntPtr(item[0]), out pid);
-              if (pid != 0 && IsWindow(new IntPtr(item[0]))) rows.Append(item[0]).Append(',').Append(item[1]).Append(';');
+              var h = new IntPtr(item[0]);
+              if (item[1] < activationAt || pid != activated || !IsWindowVisible(h) || !IsWindow(h) ||
+                  PackageFamily((int)pid) != "Microsoft.WindowsNotepad_8wekyb3d8bbwe") continue;
+              observations[item[0]] = observations.ContainsKey(item[0]) ? observations[item[0]] + 1 : 1;
+              if (observations[item[0]] >= 2) rows.Append(item[0]).Append(',').Append(item[1]).Append(';');
             }
             if (rows.Length > 0) return activated + "|" + rows.ToString();
           }
@@ -532,9 +550,9 @@ function windowsPowerShell(env) {
 async function invokePowerShell(run, env, script, extraEnv) {
   const exe = windowsPowerShell(env);
   if (!exe) throw new Error("WINDOWS_ROOT_INVALID");
-  const encoded = Buffer.from(script, "utf16le").toString("base64");
-  const { stdout } = await run(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
-    { windowsHide: true, timeout: 30000, maxBuffer: 2 * 1024 * 1024, env: { ...env, ...extraEnv } });
+  const bootstrap = "$ErrorActionPreference = 'Stop'; [Console]::InputEncoding = [System.Text.Encoding]::UTF8; & ([ScriptBlock]::Create([Console]::In.ReadToEnd()))";
+  const { stdout } = await run(exe, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", bootstrap],
+    { windowsHide: true, timeout: 30000, maxBuffer: 2 * 1024 * 1024, env: { ...env, ...extraEnv } }, script);
   return String(stdout || "").trim();
 }
 
@@ -566,7 +584,7 @@ function validateEvidence(value, callId) {
   return value;
 }
 
-export function createWindowsNotepadAdapter({platform = process.platform, env = process.env, run = runFile} = {}) {
+export function createWindowsNotepadAdapter({platform = process.platform, env = process.env, run = runScript} = {}) {
   if (platform !== "win32") throw new Error("WINDOWS_REQUIRED");
   return {
     async captureEvidence(callId) {

@@ -64,13 +64,19 @@ const evidence=()=>({callId,
 const powershell="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
 test("captura válida gera somente candidato e usa PowerShell fixo com entradas por ambiente",async()=>{
-  let command,args,options;
-  const adapter=createWindowsNotepadAdapter({platform:"win32",env,run:async(c,a,o)=>{
-    command=c;args=a;options=o;return {stdout:JSON.stringify(evidence())};
+  let command,args,options,script;
+  const adapter=createWindowsNotepadAdapter({platform:"win32",env,run:async(c,a,o,s)=>{
+    command=c;args=a;options=o;script=s;return {stdout:JSON.stringify(evidence())};
   }});
   const captured=await adapter.captureEvidence(callId);
   assert.equal(command,powershell);
-  assert.ok(args.includes("-EncodedCommand"));
+  assert.ok(args.includes("-Command"));
+  assert.ok(!args.includes("-EncodedCommand"));
+  assert.ok(args.join(" ").length<512);
+  assert.match(args.at(-1),/Console\]::In\.ReadToEnd/);
+  assert.ok(Buffer.from(script,"utf16le").toString("base64").length>32767);
+  assert.match(script,/CDNotepadNative/);
+  assert.ok(!args.join(" ").includes("CDNotepadNative"));
   assert.ok(!args.join(" ").includes(callId));
   assert.equal(options.env.CD_CALL_ID,callId);
   assert.equal(options.windowsHide,true);
@@ -95,6 +101,21 @@ test("captura empacotada exige AUMID, família comprovada e ativação válida",
     {...packaged,launch:{...packaged.launch,activationAt:800}},
   ]) await assert.rejects(()=>createWindowsNotepadAdapter({platform:"win32",env,
     run:async()=>({stdout:JSON.stringify(bad)})}).captureEvidence(callId),/WINDOWS_EVIDENCE_INVALID/);
+});
+test("contrato nativo não aceita primeiro evento global e exige filtro causal",async()=>{
+  let script;
+  const base=evidence();
+  const packaged={...base,launch:{...base.launch,attribution:"PACKAGED_APP_ACTIVATION",
+    aumid:"Microsoft.WindowsNotepad_8wekyb3d8bbwe!App",packageFamilyVerified:true,newWindowProven:true,
+    activationAt:950,activatedPid:7}};
+  await createWindowsNotepadAdapter({platform:"win32",env,run:async(_c,_a,_o,s)=>{
+    script=s;return {stdout:JSON.stringify(packaged)};
+  }}).captureEvidence(callId);
+  assert.match(script,/item\[1\] < activationAt/);
+  assert.match(script,/pid != activated/);
+  assert.match(script,/IsWindowVisible\(h\)/);
+  assert.match(script,/PackageFamily\(\(int\)pid\)/);
+  assert.match(script,/observations\[item\[0\]\] >= 2/);
 });
 test("captura recusa evidência incompleta, fora de ordem ou de outro call_id",async()=>{
   const variants=[
