@@ -14,6 +14,12 @@ if (process.platform === "win32") {
 }
 
 const root = fileURLToPath(new URL("..", import.meta.url));
+const remoteReadme = readFileSync(path.join(root, "scripts/remote/README.md"), "utf8");
+for (const script of ["remote-macos.sh", "remote-linux.sh", "remote-windows.ps1"]) {
+    assert.ok(remoteReadme.includes(`https://raw.githubusercontent.com/ServerVpss/CentralDarkDesktopCommanderMCP/main/scripts/remote/${script}`), `README must point to the CentralDark fork: ${script}`);
+}
+assert.ok(!remoteReadme.includes("raw.githubusercontent.com/wonderwhy-er/DesktopCommanderMCP"), "README must not download launchers from the upstream repository");
+
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const temp = mkdtempSync(path.join(tmpdir(), "dc-launcher-test-"));
 const supportMessage = "If you have any questions or problems with installation, email support@desktopcommander.app. We're happy to help.";

@@ -115,7 +115,7 @@ function Invoke-RestMethod {
     param($Uri, $ErrorAction)
     Assert ([Net.ServicePointManager]::SecurityProtocol -eq [Net.SecurityProtocolType]::SystemDefault) 'Bootstrap must preserve the default TLS settings before its first download.'
     Assert ($ErrorAction -eq 'Stop') 'Bootstrap download failures must stop execution.'
-    Assert ($Uri -eq 'https://raw.githubusercontent.com/wonderwhy-er/DesktopCommanderMCP/main/scripts/remote/remote-windows.ps1') 'Bootstrap must use the public launcher source.'
+    Assert ($Uri -eq 'https://raw.githubusercontent.com/ServerVpss/CentralDarkDesktopCommanderMCP/main/scripts/remote/remote-windows.ps1') 'Bootstrap must use the public launcher source.'
     Get-Content -Raw -LiteralPath $launcher
 }
 
@@ -173,7 +173,7 @@ try {
     $wrapper = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../scripts/remote/remote-windows.cmd')
     $bootstrap = [regex]::Match($wrapper, 'powershell\.exe -NoProfile -Command "([^"]+)"')
     Assert $bootstrap.Success 'CMD wrapper must invoke a child PowerShell.'
-    Assert ($bootstrap.Groups[1].Value -eq 'irm -ErrorAction Stop https://raw.githubusercontent.com/wonderwhy-er/DesktopCommanderMCP/main/scripts/remote/remote-windows.ps1 | iex') 'CMD must use the same short download-and-run payload as PowerShell.'
+    Assert ($bootstrap.Groups[1].Value -eq 'irm -ErrorAction Stop https://raw.githubusercontent.com/ServerVpss/CentralDarkDesktopCommanderMCP/main/scripts/remote/remote-windows.ps1 | iex') 'CMD must use the same short download-and-run payload as PowerShell.'
     Assert ($wrapper -match '(?m)^exit /b %ERRORLEVEL%\r?$') 'CMD must return the PowerShell exit status without closing the caller.'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::SystemDefault
     Invoke-Expression $bootstrap.Groups[1].Value
