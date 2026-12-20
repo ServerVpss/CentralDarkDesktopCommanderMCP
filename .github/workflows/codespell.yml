@@ -1,4 +1,4 @@
-# Codespell configuration is within .codespellrc
+# Codespell configuration is within .github/codespellrc
 ---
 name: Codespell
 
@@ -47,3 +47,5 @@ jobs:
         uses: codespell-project/codespell-problem-matcher@v1
       - name: Codespell
         uses: codespell-project/actions-codespell@v2
+        with:
+          config: .github/codespellrc

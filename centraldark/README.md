@@ -1,5 +1,19 @@
 # Pacote CentralDark em preparação
 
+## Estado após sincronização upstream — 2026-12-20
+
+- Base oficial: `wonderwhy-er/DesktopCommanderMCP` em `f39c8a1d5811364c051012a83ccafd72d775c9dd`.
+- O motor, `src/`, `scripts/`, `docs/`, `README.md`, `package.json`, `package-lock.json` e os demais arquivos fora das pastas CentralDark passam a seguir a versão upstream.
+- A implementação própria permanece em `centraldark/` e `web/`. A pasta `.github/` combina os workflows upstream com os workflows CentralDark. A pasta `test/` volta à suíte upstream atual; os testes específicos da integração permanecem em `centraldark/test/`.
+- A extensão anterior `src/tools/windows-notepad.ts` e seu teste `test/test-notepad-context.js` não foram mantidos: pertenciam a código fora das pastas preservadas e não existem no upstream. Os experimentos locais em `centraldark/` continuam separados e não são promovidos automaticamente ao catálogo MCP.
+- O `docker-compose.yml` da raiz era exclusivo do fork e foi removido. O Dockerfile continua sendo o original upstream, que inicia o motor MCP por STDIO. Este repositório não deve ser implantado como um servidor HTTP por esse Compose antigo.
+- O pacote raiz volta ao contrato upstream. Até a integração de distribuição própria, executar a CLI CentralDark diretamente com `node centraldark/cli.mjs`.
+- Esta sincronização não executa deploy nem altera contêineres ativos.
+
+As seções históricas abaixo registram etapas anteriores. Quando houver diferença, este estado pós-sincronização e os arquivos atuais são a referência.
+
+---
+
 ## Identidade do produto — CD-PRODUCT-BOUNDARY-20261219
 
 O DesktopCommanderMCP CentralDark é um produto comercial independente de acesso a dispositivos autorizados. Este fork é o owner de seu motor, cliente/instalador, site, contas, pareamento, catálogo de ferramentas do produto e administração de dispositivos próprios. A inteligência de coordenação e administração interna da CentralDark não faz parte do catálogo vendido. Cada cliente conserva seus próprios limites de acesso e dados. Infraestrutura compartilhada não concede acesso administrativo interno. Preservar os testes, controles de autorização e publicação do próprio produto; não importar o catálogo ou juiz administrativo de outro produto. Esta declaração define a finalidade e a fronteira do produto; não afirma que a integração técnica, a distribuição ou o isolamento em produção já estejam concluídos.

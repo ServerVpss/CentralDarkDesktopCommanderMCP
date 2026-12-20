@@ -1,43 +1,32 @@
 {
-  "name": "@centraldark/desktop-commander",
-  "version": "0.3.6",
-  "description": "CentralDark Desktop Commander MCP - conexao remota",
+  "name": "@wonderwhy-er/desktop-commander",
+  "version": "0.3.8-alpha.0",
+  "description": "MCP server for terminal operations and file editing",
   "mcpName": "io.github.wonderwhy-er/desktop-commander",
   "license": "MIT",
   "author": "Eduards Ruzga",
-  "homepage": "https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP",
+  "homepage": "https://github.com/wonderwhy-er/DesktopCommanderMCP",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP.git"
+    "url": "https://github.com/wonderwhy-er/DesktopCommanderMCP.git"
   },
-  "bugs": {
-    "url": "https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/issues"
-  },
+  "bugs": "https://github.com/wonderwhy-er/DesktopCommanderMCP/issues",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
   },
   "bin": {
-    "desktop-commander": "centraldark/cli.mjs"
+    "desktop-commander": "dist/index.js",
+    "setup": "dist/setup-claude-server.js",
+    "remove": "dist/uninstall-claude-server.js"
   },
   "files": [
     "dist",
     "logo.png",
-    "testemonials",
-    "centraldark/cli.mjs",
-    "centraldark/remote-config.mjs",
-    "centraldark/device-session.mjs",
-    "centraldark/notepad-compensation.mjs",
-    "centraldark/notepad-assessment.mjs",
-    "centraldark/notepad-windows.mjs",
-    "centraldark/notepad-receipts.mjs",
-    "centraldark/notepad-receipts-win32.cs",
-    "centraldark/notepad-receipts-win32.exe",
-    "centraldark/build-notepad-receipts.mjs",
-    "centraldark/pairing-test.mjs"
+    "testemonials"
   ],
   "scripts": {
-    "postinstall": "node dist/npm-scripts/verify-ripgrep.js || node -e \"process.exit(0)\"",
+    "postinstall": "node dist/track-installation.js && node dist/npm-scripts/verify-ripgrep.js || node -e \"process.exit(0)\"",
     "open-chat": "open -n /Applications/Claude.app",
     "device:install": "cd src/remote-device && npm install",
     "device:start": "tsx src/remote-device/device.ts",
@@ -46,8 +35,7 @@
     "bump": "node scripts/sync-version.js --bump",
     "bump:minor": "node scripts/sync-version.js --bump --minor",
     "bump:major": "node scripts/sync-version.js --bump --major",
-    "build": "node centraldark/build-notepad-receipts.mjs && tsc && shx cp setup-claude-server.js uninstall-claude-server.js track-installation.js dist/ && shx chmod +x dist/*.js && shx mkdir -p dist/data && shx cp src/data/onboarding-prompts.json dist/data/ && shx mkdir -p dist/remote-device/scripts && shx cp src/remote-device/scripts/blocking-offline-update.js dist/remote-device/scripts/ && node scripts/build-ui-runtime.cjs",
-    "prepack": "node centraldark/build-notepad-receipts.mjs --package",
+    "build": "tsc && shx cp setup-claude-server.js uninstall-claude-server.js track-installation.js dist/ && shx chmod +x dist/*.js && shx mkdir -p dist/data && shx cp src/data/onboarding-prompts.json dist/data/ && shx mkdir -p dist/remote-device/scripts && shx cp src/remote-device/scripts/blocking-offline-update.js dist/remote-device/scripts/ && node scripts/build-ui-runtime.cjs",
     "watch": "tsc --watch",
     "start": "node dist/index.js",
     "start:debug": "node --inspect-brk=9229 dist/index.js",
@@ -82,9 +70,7 @@
     "logs:export": "npm run build && node scripts/export-fuzzy-logs.js",
     "count-tokens": "npm run build && node scripts/count-tokens.js",
     "count-tokens:json": "npm run build && node scripts/count-tokens.js --json",
-    "device:start:local": "npm run build && DC_ENV=development MCP_SERVER_URL=http://mcp.localhost:3007 npm run device:start:dev",
-    "start:centraldark": "node centraldark/cli.mjs",
-    "test:centraldark": "node --test centraldark/test/*.test.mjs"
+    "device:start:local": "npm run build && DC_ENV=development MCP_SERVER_URL=http://mcp.localhost:3007 npm run device:start:dev"
   },
   "publishConfig": {
     "access": "public"
@@ -155,19 +141,19 @@
     "@types/node": "^20.19.43",
     "@types/node-forge": "1.3.14",
     "@types/proper-lockfile": "^4.1.4",
-    "aedes": "2.1.0",
+    "aedes": "0.51.3",
     "c8": "^12.0.0",
     "commander": "^13.1.0",
     "esbuild": "^0.28.2",
     "js-tiktoken": "^1.0.21",
     "jsdom": "^26.1.0",
+    "nexe": "^5.0.0-beta.4",
     "nodemon": "^3.1.14",
     "shx": "^0.4.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "ws": "^8.23.0",
-    "yauzl": "^3.4.0"
+    "ws": "^8.23.0"
   },
   "overrides": {
     "md-to-pdf": {
@@ -179,9 +165,7 @@
     "proxy-addr": "^2.0.8",
     "argparse": "^2.0.1",
     "nodemon": {
-      "minimatch": "11.0.19"
-    },
-    "tmp": "0.2.7"
-  },
-  "private": true
+      "minimatch": "11.0.9"
+    }
+  }
 }
