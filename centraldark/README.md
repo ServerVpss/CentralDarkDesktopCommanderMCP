@@ -20,7 +20,7 @@ O DesktopCommanderMCP CentralDark é um produto comercial independente de acesso
 
 ### Continuidade comercial — corte de owner (20/12/2026)
 
-**Regra vigente:** [CD-PRODUCT-BOUNDARY-20261219](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/ARQUITETURA/CENTRALDARK-REMOTE-MCP-GATEWAY.md#cd-product-boundary-20261219). Este repositório é o único owner da implementação, testes, release e operação do DesktopCommanderMCP comercial. O MCP geral pertence ao Core/Hermes; a [PR Core #2236](https://github.com/ServerVpss/CentralDark/pull/2236) não recebe novos deltas comerciais. Seus recibos anteriores são histórico, não destino de escrita. A [PR do fork #1](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/1) já foi integrada; conservar seu histórico e usar a PR de continuidade aberta neste fork.
+**Regra vigente:** [CD-PRODUCT-BOUNDARY-20261219](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/ARQUITETURA/CENTRALDARK-REMOTE-MCP-GATEWAY.md#cd-product-boundary-20261219). Este repositório é o único owner da implementação, testes, release e operação do DesktopCommanderMCP comercial. O MCP geral pertence ao Core/Hermes; a [PR Core #2236](https://github.com/ServerVpss/CentralDark/pull/2236) não recebe novos deltas comerciais. Seus recibos anteriores são histórico, não destino de escrita. A [PR do fork #1](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/1) já foi integrada; conservar seu histórico e usar a [PR #3 de continuidade deste fork](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3).
 
 **API do produto:** `https://mcp.centralldark.com/api/mcp` é o endpoint público pretendido. Não encaminhar credenciais nem chamadas comerciais a `api.centralldark.com` ou ao Gateway interno do Core. Reutilizar somente infraestrutura autorizada com isolamento de identidade, dados e permissões. O portal e o Supabase compartilhado não tornam os produtos um só.
 
@@ -230,7 +230,7 @@ Esses resultados comprovam build, pacote e armazenamento local. Adaptador
 físico de janela, composição de recibos na execução remota e compensação
 continuam pendentes. A atualização do cliente e o readback pelo MCP próprio
 devem conservar seus recibos no
-[PR existente](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/1).
+[PR #1 histórica, já integrada](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/1); novos deltas comerciais na [PR #3](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3).
 Cliente manual primeiro; FIXED_POINT geral: PENDENTE.
 
 Atualização `@code_ref` `test/test-notepad-context.js` · `@last_updated`
