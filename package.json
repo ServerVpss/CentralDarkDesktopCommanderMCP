@@ -180,7 +180,8 @@
     "argparse": "^2.0.1",
     "nodemon": {
       "minimatch": "11.0.19"
-    }
+    },
+    "tmp": "0.2.7"
   },
   "private": true
 }
