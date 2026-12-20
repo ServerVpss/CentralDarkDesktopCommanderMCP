@@ -82,7 +82,7 @@ export default function Landing({signedIn,onSignOut}:{signedIn:boolean;onSignOut
   const [signOutError,setSignOutError] = React.useState(false);
   const t = copy[locale], example=t.demos[demo];
   React.useEffect(()=>{document.documentElement.lang=locale;try{localStorage.setItem("centraldark.commander.locale",locale);}catch{}},[locale]);
-  const accountHref=signedIn?"#conectar":"/auth";
+  const accountHref=signedIn?"/conta":"/auth";
   return <div className="min-h-dvh bg-background text-foreground">
     <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur-xl">
       <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">

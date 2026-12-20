@@ -2,7 +2,8 @@
 # Ref: https://github.com/codespell-project/codespell#using-a-config-file
 skip = .git*,*.svg,package-lock.json,*.css,.codespellrc
 check-hidden = true
-# ignore-regex = 
+# Native Win32 field name: keep exact case; do not rename the struct field.
+ignore-regex = \bwtH\b
 # Valid Portuguese and Spanish words reported by the English dictionary (PR #1).
 # Keep the upstream spellcheck enabled; do not exclude translated files.
-ignore-words-list = fo,administrativo,alternar,analise,argumentos,atual,automatize,caractere,caracteres,cliente,comando,comandos,considere,conter,controle,controles,copie,diagramas,eles,erro,erros,exata,ignora,inicial,instale,limite,meu,momento,nome,registre,ser,utiliza,componentes,falso,nomes,oficial,auxiliar,autorize,profissional,requiere,profesional
+ignore-words-list = fo,administrativo,alternar,analise,argumentos,atual,automatize,caractere,caracteres,cliente,comando,comandos,considere,conter,controle,controles,copie,diagramas,eles,erro,erros,exata,ignora,inicial,instale,limite,meu,momento,nome,registre,ser,utiliza,componentes,falso,nomes,oficial,auxiliar,autorize,profissional,requiere,profesional,conector,meus,comercial,repete,descritor,classe

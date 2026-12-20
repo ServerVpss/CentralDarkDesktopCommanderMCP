@@ -8,14 +8,14 @@ const valid = { protocol: REMOTE_PROTOCOL, supabaseUrl: SUPABASE_ORIGIN, supabas
 test("permite somente o projeto e protocolo CentralDark", () => {
   assert.deepEqual(validateRemoteInfo(valid), { protocol: REMOTE_PROTOCOL, serverOrigin: SERVER_ORIGIN, supabaseUrl: SUPABASE_ORIGIN });
   for (const supabaseUrl of ["http://lyoigsqluyktoclwdaft.supabase.co", "https://other.supabase.co", SUPABASE_ORIGIN + ":8443", SUPABASE_ORIGIN + "/path", SUPABASE_ORIGIN + ".example.org"]) {
-    assert.throws(() => validateRemoteInfo({ ...valid, supabaseUrl }), /não autorizado/);
+    assert.throws(() => validateRemoteInfo({ ...valid, supabaseUrl }), /Gateway anuncia outro Supabase/);
   }
   assert.throws(() => validateRemoteInfo({ ...valid, protocol: "old" }), /protocolo/);
 });
 test("recusa chaves secretas e tokens administrativos", () => {
-  const jwt = (role, ref) => "header." + Buffer.from(JSON.stringify({ role, ref })).toString("base64url") + ".signature";
-  assert.equal(validatePublicKey(jwt("anon", "lyoigsqluyktoclwdaft")), true);
-  for (const key of ["sb_secret_example", jwt("service_role", "lyoigsqluyktoclwdaft"), jwt("anon", "other"), jwt("authenticated", "lyoigsqluyktoclwdaft"), "invalid"]) {
+  const jwt = (role, iss, ref) => "header." + Buffer.from(JSON.stringify({ role, iss, ...(ref ? { ref } : {}) })).toString("base64url") + ".signature";
+  assert.equal(validatePublicKey(jwt("anon", "supabase-demo")), true);
+  for (const key of ["sb_secret_example", jwt("service_role", "supabase-demo"), jwt("anon", "other-issuer"), jwt("anon", "supabase-demo", "some-ref"), jwt("authenticated", "supabase-demo"), "invalid"]) {
     assert.equal(validatePublicKey(key), false);
     assert.throws(() => validateRemoteInfo({ ...valid, supabasePublishableKey: key }), /Chave pública/);
   }

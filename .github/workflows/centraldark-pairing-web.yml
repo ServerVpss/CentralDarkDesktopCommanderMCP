@@ -1,5 +1,12 @@
 name: CentralDark pairing web
 on:
+  workflow_dispatch:
+    inputs:
+      contabo:
+        description: 'Use the explicitly allowlisted trusted Contabo runner'
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - 'web/**'
@@ -13,11 +20,26 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Ordinary pull requests and unapproved refs stay on GitHub-hosted runners.
+    # Contabo requires repository/workflow group ACL and explicit opt-in.
+    runs-on: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@{0}', github.ref))) && 'micro' || 'ubuntu-latest' }}
+    env:
+      CENTRALDARK_TRUSTED_RUN: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@{0}', github.ref))) }}
     defaults:
       run:
         working-directory: web
     steps:
+      - name: Validate trusted Contabo runner before checkout
+        if: env.CENTRALDARK_TRUSTED_RUN == 'true'
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = centraldark-runner-contabo-1
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(id -u)" = 1001
+          test ! -S /var/run/docker.sock
+          echo CENTRALDARK_CONTABO_RUNNER=PASS
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -32,7 +54,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          node -e 'const e=process.env; if(e.VITE_SUPABASE_URL!=="https://lyoigsqluyktoclwdaft.supabase.co" || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(e.VITE_SUPABASE_PUBLISHABLE_KEY||"")) { console.error("Missing or invalid public Supabase configuration"); process.exit(1); }'
+          node -e 'const e=process.env; const k=e.VITE_SUPABASE_PUBLISHABLE_KEY||""; let ok = e.VITE_SUPABASE_URL==="https://supabase.centralldark.com" && (/^sb_publishable_[A-Za-z0-9_-]+$/.test(k) || (k.split(".").length===3 && JSON.parse(Buffer.from(k.split(".")[1],"base64url").toString()).role==="anon")); if(!ok) { console.error("Missing or invalid public Supabase configuration"); process.exit(1); }'
           npm run build
           node -e 'const fs=require("node:fs"); const p="dist/assets"; const js=fs.readdirSync(p).filter(f=>f.endsWith(".js")).map(f=>fs.readFileSync(p+"/"+f,"utf8")).join("\n"); if(!js.includes(process.env.VITE_SUPABASE_PUBLISHABLE_KEY)||!js.includes(process.env.VITE_SUPABASE_URL)||/sb_secret_[A-Za-z0-9_-]{12,}/.test(js)) { console.error("Build public configuration verification failed"); process.exit(1); }'
       - name: Upload verified React build

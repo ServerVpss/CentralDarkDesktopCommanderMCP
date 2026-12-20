@@ -22,7 +22,7 @@ Estado da integração: o domínio MCP e a API de autorização existentes estã
 
 ## Origem de autenticação CentralDark
 
-A interface aceita somente o projeto Supabase `lyoigsqluyktoclwdaft` e uma chave pública. A chave deve ser injetada pelo ambiente da publicação. Não copie sessões do cockpit para o dispositivo. O backend ainda deve implementar e testar o protocolo de pareamento e o isolamento das sessões antes de liberar execução remota.
+A interface aceita somente a origem Supabase `https://supabase.centralldark.com` e uma chave pública. A chave deve ser injetada pelo ambiente da publicação. Não copie sessões do cockpit para o dispositivo. O backend ainda deve implementar e testar o protocolo de pareamento e o isolamento das sessões antes de liberar execução remota.
 
 A página do fork preenche o código exibido pelo NPX a partir de um fragmento local restrito ao pedido Bridge válido, remove o fragmento da barra de endereço e pede conferência com o terminal e clique explícito. O retorno após login conserva esse pedido na sessão da aba e o consome uma vez. A digitação continua disponível como fallback. Ignora sucesso e código recebidos por query; só exibe confirmação após resposta de sucesso do backend. Nenhum segredo de posse ou token é levado ao navegador pelo NPX. Backend de pareamento: PR https://github.com/ServerVpss/CentralDark/pull/2191. A publicação e o pareamento temporário NPX foram comprovados em 28/11/2026.
 
@@ -49,3 +49,31 @@ Backend: [Core e99a9b4](https://github.com/ServerVpss/CentralDark/commit/e99a9b4
 - A resposta opaca nunca comprova autenticação. O recibo anterior continua sendo a única prova. Em caso de bloqueio, alternativa manual só após consentimento ainda pending e tentativa encerrada; nunca repetir código automaticamente.
 - Após confirmação, tenta abrir `codex://settings` uma vez, 3 segundos depois. O consentimento mostra a preferência de retorno (desmarcável para CLI). Chrome pode exigir ação direta; botão alternativo permanece. Tenta fechar a aba somente após ficar oculta ou por ação manual, sem alegar prova de aceite do protocolo.
 - HTTPS externo e pareamento mantêm navegação original. Não distingue edição estável/Beta por CIMD; a associação de protocolo é do sistema operacional. Acesso loopback depende da permissão do navegador, não é forçado. Prova em navegador real obrigatória antes de declarar FIXED_POINT.
+
+
+## Minha conta — preview local (2026-12-02)
+
+Rota /conta, com Dispositivos, Uso, Planos e cobrança, Configurações e Central de ajuda.
+Reutiliza o cliente Supabase e verifica a sessão com getUser; preserva o retorno OAuth quando existe solicitação de pareamento.
+Sem alterações em serviços, RLS, dados, autenticação do servidor ou planos comerciais.
+As consultas de dispositivos, consumo e cobrança permanecem pendentes; nenhum valor fictício apresentado.
+Marcas SVG: public/icons/clients/SOURCES.md. Carregamento local, sem novas dependências.
+Arquivos: src/routes/account.tsx, src/routes/landing.tsx, src/main.tsx, src/lib/return-to.ts e src/styles.css.
+Preview local na Forja 5175, aguardando aprovação antes da reconciliação com main.
+
+Publicacao aprovada pelo usuario em 2026-12-03T00:03:49.288Z.
+Base testada: 64e0556f6f6e064933de203357547b39a422815d. Base de publicacao: 64e0556f6f6e064933de203357547b39a422815d.
+Prova: TypeScript PASS; 16/16 testes de login e retorno OAuth PASS; Vite PASS em staging isolado; cinco SVGs presentes no build e HTTP 200 na Forja 5175. Sessao autenticada e painel conferidos no navegador local antes da publicacao.
+CODE_REF: src/routes/account.tsx, src/routes/landing.tsx, src/main.tsx, src/lib/return-to.ts, src/styles.css, public/icons/clients.
+NEXT_CURSOR: integrar dados reais da conta ao catalogo existente (dispositivos, uso e cobranca), mantendo escopos e autorizacao server-side. Deploy publico e sincronizacao completa da Casa nao executados neste delta.
+
+
+### Administração MCP — 18/12/2026
+A rota /conta#administracao reutiliza a sessão atual e consulta o papel admin da própria conta em user_roles sob RLS. A área fica oculta para papéis não comprovados; a ponte /admin/provider aplica autorização novamente no servidor. Exibe apenas catálogo e estado das credenciais, sem mutações ou valores secretos. A administração global permanece no Harness OS. A origem Auth e a configuração de produção não mudam neste delta. Prova na Casa: typecheck exit 0 e 16/16 testes existentes. A consulta autenticada no endpoint e o aceite visual exigem readback; não se presume deploy pelo commit.
+
+### MCP-ADMIN-PARITY-01 — candidato (18/12/2026)
+Mesmo portal e sessão. Lista e revogação de dispositivos usam o registro já existente, com identidade obtida por verifySupabaseAccount e escopo owner_user_id; nunca importam registros do Desktop Commander externo. Dispositivo sem heartbeat válido, inclusive pareamento desktop-only, aparece UNKNOWN. Reconectar orienta novo pareamento, sem revogar automaticamente. A leitura de provedores usa a ponte existente em /admin/provider/read, que recusa provider_mutate. Diagnóstico distingue HTTP, sessão, timeout, rede e resposta inválida. Cotas/consumo não homologados ficam UNKNOWN. Sem mudança de Supabase ou .env.
+Publicação e restart não autorizados neste delta. Para homologação, gerar dist pelo builder existente e autorizar os três caminhos exatos no Worker já existente e no Traefik: /admin/provider/read POST/OPTIONS; /device/account/devices GET/OPTIONS; /device/account/devices/revoke POST/OPTIONS. Não expor rotas administrativas legadas. Testes e readback real precisam ser registrados antes de declarar PASS. Fonte visual: portal Desktop Commander aberto na Casa (lista de dispositivos, revogação, reconexão, uso e menu); as telas internas de settings/usage/billing ainda não foram inspecionadas integralmente. NEXT_CURSOR: validar candidato, autorizar publicação, verificar HTTP 401 sem sessão e dados próprios autenticados.
+Publicação direta na MAIN autorizada pelo CHEFE; nenhuma nova branch. Restart restrito ao serviço existente, conforme fluxo de publicação. Para homologação, gerar dist pelo builder existente e autorizar os três caminhos exatos no Worker já existente e no Traefik: /admin/provider/read POST/OPTIONS; /device/account/devices GET/OPTIONS; /device/account/devices/revoke POST/OPTIONS. Não expor rotas administrativas legadas. Testes e readback real precisam ser registrados antes de declarar PASS. Fonte visual: portal Desktop Commander aberto na Casa (lista de dispositivos, revogação, reconexão, uso e menu); as telas internas de settings/usage/billing ainda não foram inspecionadas integralmente. NEXT_CURSOR: validar candidato, autorizar publicação, verificar HTTP 401 sem sessão e dados próprios autenticados.
+
+**Recibo de integração:** TypeScript exit 0; portal 16/16, dispositivos 12/12, Worker 11/11, total 39/39 (Casa, candidato b50b9ce). Os três módulos de runtime foram compilados com o TypeScript existente (ES2022, ESNext, source maps), syntax check exit 0; artefatos dist e mapas incluídos no mesmo delta. Aceite do domínio, autenticação real, leitura por conta e consumo continuam dependentes de readback de produção. Nenhuma operação real de revogação executada.
