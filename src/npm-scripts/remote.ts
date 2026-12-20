@@ -4,50 +4,12 @@ import { captureRemote } from '../utils/capture.js';
 import { startDeviceLog } from '../remote-device/diagnostics/device-log.js';
 import { startTerminalTimestamps } from '../utils/terminal-timestamps.js';
 
-const BLUE = '\x1b[34m';
-const RESET = '\x1b[0m';
-
-function printRemoteHeader() {
-    console.log();
-    console.log(`${BLUE}██████╗ ███████╗███████╗██╗  ██╗████████╗ ██████╗ ██████╗     ██████╗ ██████╗ ███╗   ███╗███╗   ███╗ █████╗ ███╗   ██╗██████╗ ███████╗██████╗${RESET}`);
-    console.log(`${BLUE}██╔══██╗██╔════╝██╔════╝██║ ██╔╝╚══██╔══╝██╔═══██╗██╔══██╗   ██╔════╝██╔═══██╗████╗ ████║████╗ ████║██╔══██╗████╗  ██║██╔══██╗██╔════╝██╔══██╗${RESET}`);
-    console.log(`${BLUE}██║  ██║█████╗  ███████╗█████╔╝    ██║   ██║   ██║██████╔╝   ██║     ██║   ██║██╔████╔██║██╔████╔██║███████║██╔██╗ ██║██║  ██║█████╗  ██████╔╝${RESET}`);
-    console.log(`${BLUE}██║  ██║██╔══╝  ╚════██║██╔═██╗    ██║   ██║   ██║██╔═══╝    ██║     ██║   ██║██║╚██╔╝██║██║╚██╔╝██║██╔══██║██║╚██╗██║██║  ██║██╔══╝  ██╔══██╗${RESET}`);
-    console.log(`${BLUE}██████╔╝███████╗███████║██║  ██╗   ██║   ╚██████╔╝██║        ╚██████╗╚██████╔╝██║ ╚═╝ ██║██║ ╚═╝ ██║██║  ██║██║ ╚████║██████╔╝███████╗██║  ██║${RESET}`);
-    console.log(`${BLUE}╚═════╝ ╚══════╝╚══════╝╚═╝  ╚═╝   ╚═╝    ╚═════╝ ╚═╝         ╚═════╝ ╚═════╝ ╚═╝     ╚═╝╚═╝     ╚═╝╚═╝  ╚═╝╚═╝  ╚═══╝╚═════╝ ╚══════╝╚═╝  ╚═╝${RESET}`);
-    console.log();
-    console.log(`${BLUE}🌐 Remote Connection${RESET}`);
-    console.log();
-}
+import { localizeRemoteTerminal, printRemoteHeader, REMOTE_HELP } from './remote-terminal-ptbr.js';
 
 export async function runRemote() {
-    startTerminalTimestamps();
+    startTerminalTimestamps(localizeRemoteTerminal);
     if (process.argv.includes('--help') || process.argv.includes('-h')) {
-        console.log(`Desktop Commander Remote MCP device
-
-Usage:
-  desktop-commander remote [options]
-
-Options:
-  --logout              Revoke this device and remove saved credentials
-  --report              Save a diagnostics zip for support, send it, and exit
-                        (the device doesn't start and nothing signs in)
-  --no-upload           With --report: only save the zip, don't send it
-  --no-persist-session  Do not reuse or save authentication for this run
-  --disable-no-sleep    Do not prevent sleep while the remote device is running
-  --debug                Enable verbose debug logging
-  -h, --help             Show this help
-
-Examples:
-  npx @wonderwhy-er/desktop-commander@latest remote
-  npx @wonderwhy-er/desktop-commander@latest remote --debug
-  npx @wonderwhy-er/desktop-commander@latest remote --logout
-  npx @wonderwhy-er/desktop-commander@latest remote --report
-
-Note:
-  --logout requires the backend to confirm device and MQTT certificate revocation.
-  Saved credentials are kept on failure so you can retry. After successful logout,
-  the next start requires pairing this computer again.`);
+        console.log(REMOTE_HELP);
         return;
     }
     if (process.argv.includes('--logout')) {
