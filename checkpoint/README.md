@@ -18,8 +18,8 @@ CHECKPOINT_ID: checkpoint/README.md
 RASTRO: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3
 API_PUBLICA: https://mcp.centralldark.com/api/mcp
 MAIN_OBSERVADA_NA_ENTRADA: be95f3395ed9e4418f39d4a45c58ebe040528ec3
-ULTIMO_PASS: C08_ROTEAMENTO_E_GATE_AUTH (recibo 7891609117)
-NEXT_CURSOR: C09 — consentimento humano e homologação do pareamento autorizado
+ULTIMO_PASS: DISCOVERY_PUBLICO_HTTP_200; C08_GATE_AUTH_REVOGADO
+NEXT_CURSOR: Proteger origem 9100 e corrigir PKCE/identidade antes de C09
 FIXED_POINT: PENDENTE
 ```
 
@@ -29,10 +29,10 @@ FIXED_POINT: PENDENTE
 
 | Etapa | Estado | Evidência e limite |
 | --- | --- | --- |
-| C05 — backend próprio | APROVADO no candidato histórico | [Implementação/testes C05-C06](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7889207148): tsc PASS, backend 2/2, Worker 6/6, web typecheck/build PASS. Publicação Git e equivalência com a imagem ainda não comprovadas. |
+| C05 — backend próprio | 🔴 PENDENTE — falhas identificadas | A imagem ativa troca o código OAuth usando o challenge como verifier e decodifica claims de token sem verificar assinatura no caminho de revogação. Testes históricos não cobriam essas fronteiras. [Correção do recibo](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891788606). |
 | C06 — OAuth/PKCE | APROVADO na configuração e testes relatados | [Recibo C06](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7889137206): OAuth Supabase e retorno registrados; sessão humana real ainda pendente. |
 | C07 — app existente | APROVADO no escopo interno | [Recibo C07](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7889527138): APP 1/1 e descoberta interna HTTP 200; serviço separado do Core. |
-| C08 — HTTPS e gate de autenticação | APROVADO conforme último recibo do executor | [C08 atual](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891609117): descoberta pública JSON 200, controles negativos e início OAuth válidos; portal, Supabase e Gateway antigo preservados. Não equivale a sessão ou ferramenta. |
+| C08 — HTTPS e gate de autenticação | 🔴 PENDENTE — PASS anterior revogado | Discovery responde 200 JSON, porém `/api/mcp` responde 404 e a fronteira de autenticação não foi aprovada. Serviço publica 9100 em `0.0.0.0` e `[::]`, firewall UFW inativo; timeout externo anterior não comprova isolamento. [Contraprova e correção](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891788606). |
 | C09 — pareamento autorizado | PENDENTE | Aprovação humana explícita, troca OAuth, vínculo de dispositivo, isolamento entre contas e sessão restrita, Realtime/heartbeat e revogação; provar cada resultado no ambiente autorizado. |
 | C10 — primeira ferramenta | PENDENTE | Leitura autorizada em dispositivo de teste identificado; comprovar resultado e recibo, negativa de acesso indevido e isolamento. Não importar provas do MCP interno. |
 | Publicação e distribuição | PENDENTE | Reconciliar candidato implantado com fonte do fork, gates do próprio produto, instalador, releases e readback. Não considerar deploy ou merge prova de efeito. |
@@ -41,12 +41,12 @@ FIXED_POINT: PENDENTE
 
 - F01 — proposta antiga de absorção integral do MCP geral foi superada pela decisão de 19/12. [Corte documental](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891593411). Não transportar as 164 ferramentas administrativas, quarentenas, catálogo ou roadmap internos do Core.
 - F02 — [C08 anterior](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7891461553): APP saudável internamente, origem HTTPS ausente, público 502/405. A porta direta temporária foi removida. Este erro é histórico; o novo recibo abaixo é o último verde, não repetir o diagnóstico sem delta.
-- F03 — [C08 atualizado](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891609117): origem exclusiva e Worker existentes usados pelo executor; descoberta 200 JSON, PKCE ausente e poll desconhecido 400, revoke sem Bearer 401, PKCE S256 válido 200 e redirecionamento para consentimento. Porta direta externa não acessível. Essas evidências são relatos do executor registrados no RASTRO, não medições repetidas nesta edição.
+- F03 — [C08 atualizado](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891609117): descoberta e negativas superficiais relatadas. **Correção posterior:** timeout externo não prova porta isolada; o listener está publicado em todas as interfaces e o fluxo PKCE não foi completado. O PASS de autenticação foi revogado pelo [RASTRO](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891788606).
 - F04 — fonte do backend implantado não encontrada na MAIN observada no ingresso documental anterior; reconciliar somente o candidato próprio e os arquivos comprovadamente afetados. Preservar alterações locais e distinguir imagem ativa de código publicado.
 - F05 — checkpoint interno preservado no Core; nesta entrada a MAIN e o HEAD da PR comercial ainda não tinham `checkpoint/README.md` (404). A Casa confirmou o checkout com origin do fork, nenhuma pasta ou caminho de checkpoint rastreado e 65 alterações locais. Criar uma pasta única no owner separado, sem copiar o arquivo interno inteiro ou sobrescrever o checkout.
 
 ### Último PASS e próximo passo
 
-Último PASS técnico registrado: C08 HTTPS e gate de autenticação. C09 depende de consentimento humano legítimo e prova real de sessão, isolamento, presença, revogação e resultado autorizado. Reconciliar a fonte do candidato e os gates do produto antes de promoção. Provas C08 e anteriores são reutilizáveis enquanto o fingerprint material permanecer válido.
+Último PASS técnico atual: discovery público 200 JSON; não representa PASS de autenticação ou MCP. Primeiro corrigir listener, PKCE e validação de identidade com rollback e contraprovas; depois C09 depende de consentimento humano legítimo e prova real de sessão, isolamento, presença, revogação e resultado autorizado. Reconciliar a fonte do candidato e os gates do produto antes de promoção.
 
 **FIXED_POINT=PENDENTE.** Esta migração de continuidade é documental; não altera runtime, credenciais, permissões, DNS, túnel, Worker ou motor. O RASTRO conserva o histórico e os novos recibos no owner comercial; após a conclusão da PR atual, a próxima mudança usa o PR comercial aplicável, sempre referenciando este mesmo checkpoint.
