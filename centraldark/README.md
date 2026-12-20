@@ -18,6 +18,18 @@ As seções históricas abaixo registram etapas anteriores. Quando houver difere
 
 O DesktopCommanderMCP CentralDark é um produto comercial independente de acesso a dispositivos autorizados. Este fork é o owner de seu motor, cliente/instalador, site, contas, pareamento, catálogo de ferramentas do produto e administração de dispositivos próprios. A inteligência de coordenação e administração interna da CentralDark não faz parte do catálogo vendido. Cada cliente conserva seus próprios limites de acesso e dados. Infraestrutura compartilhada não concede acesso administrativo interno. Preservar os testes, controles de autorização e publicação do próprio produto; não importar o catálogo ou juiz administrativo de outro produto. Esta declaração define a finalidade e a fronteira do produto; não afirma que a integração técnica, a distribuição ou o isolamento em produção já estejam concluídos.
 
+### Continuidade comercial — corte de owner (20/12/2026)
+
+**Regra vigente:** [CD-PRODUCT-BOUNDARY-20261219](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/ARQUITETURA/CENTRALDARK-REMOTE-MCP-GATEWAY.md#cd-product-boundary-20261219). Este repositório é o único owner da implementação, testes, release e operação do DesktopCommanderMCP comercial. O MCP geral pertence ao Core/Hermes; a [PR Core #2236](https://github.com/ServerVpss/CentralDark/pull/2236) não recebe novos deltas comerciais. Seus recibos anteriores são histórico, não destino de escrita. A [PR do fork #1](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/1) já foi integrada; conservar seu histórico e usar a PR de continuidade aberta neste fork.
+
+**API do produto:** `https://mcp.centralldark.com/api/mcp` é o endpoint público pretendido. Não encaminhar credenciais nem chamadas comerciais a `api.centralldark.com` ou ao Gateway interno do Core. Reutilizar somente infraestrutura autorizada com isolamento de identidade, dados e permissões. O portal e o Supabase compartilhado não tornam os produtos um só.
+
+**Checkpoint C08 (prova histórica de 20/12, não medição nova):** [C07](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7889527138) e [C08](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7891461553). APP existente `centraldark_commandermcp` 1/1, imagem `centraldark/commandermcp:remote-http-c06`, modo `remote-http`, descoberta interna HTTP 200; protocolo `centraldark-device-v1`. Descoberta pública 502, POST 405. Sem origem HTTPS funcional comprovada. O código do backend implantado ainda precisa ser reconciliado com o fork; MAIN observada em `be95f3395ed9e4418f39d4a45c58ebe040528ec3` não contém `src/remote-http-backend.ts`. Não considerar a imagem prova de publicação Git.
+
+**NEXT_CURSOR:** reconciliar o candidato existente no fork, validar sua origem HTTPS exclusiva e a separação dos produtos, confirmar o roteamento público e a autenticação sem alterar o Gateway Core. Pareamento, presença, Realtime, heartbeat e primeira leitura autorizada aguardam prova própria. Sem exposição direta da porta 9100, sem outro motor, sem migração do catálogo interno. FIXED_POINT=PENDENTE.
+
+As propostas anteriores de absorção integral do MCP geral (incluindo o inventário de 164 ferramentas) foram superadas pela decisão de 19/12. Preservar os recibos como histórico; não utilizá-los como roteiro ativo de migração ou autorização.
+
 O motor upstream e os scripts de desenvolvimento originais continuam no repositório. O pacote raiz tem nome próprio, está privado e seu binário é a CLI CentralDark. Não há publicação NPM, release ou transferência de sessões do Desktop Commander original nesta etapa.
 
 O contrato de descoberta usa GET https://mcp.centralldark.com/api/mcp-info: protocol = centraldark-device-v1, supabaseUrl = projeto CentralDark e supabasePublishableKey = chave pública. A CLI verifica exclusivamente a origem fixa e não envia tokens nem segue redirecionamentos. Por segurança, o comando remote não inicia o motor até existir a implementação validada de sessões de dispositivo segregadas; --check verifica somente descoberta, nunca prova pareamento ou conectividade.
@@ -97,7 +109,9 @@ exigem teste físico; o código não promove esses gates. Se a plataforma não
 oferecer `O_NOFOLLOW`, o armazenamento recusa acesso até existir uma
 implementação nativa comprovada.
 
-## Consolidação do motor MCP — catálogo de capacidades
+## Histórico — consolidação do motor MCP (proposta superada em 19/12/2026)
+
+> Não executar esta antiga proposta de absorção do MCP geral. A fronteira vigente e o próximo cursor constam na seção de identidade acima. Os dados seguintes são evidências históricas.
 
 Owner de destino único: este fork. Core conserva governança, memória e domínios; MCP atual permanece ativo até paridade integral comprovada. [Inventário de migração medido](mcp-migration-baseline.json): 164 ferramentas/27 famílias, 163 nomes ausentes no registro do fork, coincidência read_file ainda não equivalente (VPS versus filesystem local). O JSON é snapshot de trabalho, não segundo catálogo executável. O registro real continua em src/server.ts. A matriz deve cobrir também contratos OAuth, dispositivo/conta, recursos, rotas, eventos, stores, política, auditoria e consumidores.
 
