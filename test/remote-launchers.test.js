@@ -19,6 +19,7 @@ for (const script of ["remote-macos.sh", "remote-linux.sh", "remote-windows.ps1"
     assert.ok(remoteReadme.includes(`https://raw.githubusercontent.com/ServerVpss/CentralDarkDesktopCommanderMCP/main/scripts/remote/${script}`), `README must point to the CentralDark fork: ${script}`);
 }
 assert.ok(!remoteReadme.includes("raw.githubusercontent.com/wonderwhy-er/DesktopCommanderMCP"), "README must not download launchers from the upstream repository");
+assert.ok(!remoteReadme.includes("\\`"), "README Markdown code spans must not contain escaped backticks");
 
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const temp = mkdtempSync(path.join(tmpdir(), "dc-launcher-test-"));
