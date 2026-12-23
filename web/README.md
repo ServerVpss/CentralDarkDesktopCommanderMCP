@@ -2,6 +2,8 @@
 
 Aplicação React isolada para a interface de conexão; não é o servidor MCP nem um painel administrativo. Porta a UI existente do CentralDark (login, Google, recuperação, retorno OAuth, consentimento e confirmação humana). Não transporta o Core, o motor local, credenciais, stores ou o dashboard. Preserva a API de autorização em https://mcp.centralldark.com/authorize.
 
+> **Corte vigente — CD-PRODUCT-BOUNDARY-20261219:** o site, a API e o pareamento pertencem ao DesktopCommanderMCP comercial, neste fork. Consultar [checkpoint único do produto](../checkpoint/README.md). A API pública pretendida é `https://mcp.centralldark.com/api/mcp`; não reutilizar `api.centralldark.com` nem o Gateway interno Core/Hermes. As referências Core #2191 e aos commits Core abaixo são proveniência histórica, não destino de escrita ou autorização para compartilhar catálogos/sessões. Supabase compartilhado somente com isolamento comprovado. O último recibo C08 comprova roteamento e gate de autenticação; não comprova sessão autenticada ou ferramenta. Consultar o checkpoint para o estado vigente.
+
 ## Desenvolvimento e publicação
 
 Node >=22.12; `npm install`, `npm test`, `npm run build` dentro de `web/`. Cloudflare Pages: diretório raiz `web`, comando `npm run build`, saída `dist`. Configure apenas VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do projeto autorizado existente; jamais service_role ou sb_secret_. Sem configuração, a UI fica explicitamente indisponível. A sessão do novo domínio é própria; não se copiam tokens de admin.centralldark.com. Não configure credenciais reais em previews públicos não aprovados.
