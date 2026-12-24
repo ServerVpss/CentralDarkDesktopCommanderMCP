@@ -74,3 +74,14 @@ FIXED_POINT: PENDENTE
 Último PASS técnico atual: discovery público 200 JSON; não representa PASS de autenticação ou MCP. Primeiro corrigir listener, PKCE e validação de identidade com rollback e contraprovas; depois C09 depende de consentimento humano legítimo e prova real de sessão, isolamento, presença, revogação e resultado autorizado. Reconciliar a fonte do candidato e os gates do produto antes de promoção.
 
 **FIXED_POINT=PENDENTE.** Esta migração de continuidade é documental; não altera runtime, credenciais, permissões, DNS, túnel, Worker ou motor. O RASTRO conserva o histórico e os novos recibos no owner comercial; após a conclusão da PR atual, a próxima mudança usa o PR comercial aplicável, sempre referenciando este mesmo checkpoint.
+
+### C08 - Recibo de protecao OAuth - 2026-12-24 UTC
+
+- Owner: ServerVpss/CentralDarkDesktopCommanderMCP.
+- Migracao Cloud: 20261224065358.
+- Historico confirmado: 74 migracoes.
+- Privilegios administrativos comuns: 0/4 por perfil.
+- Backend: permissoes preservadas.
+- Web em bancada: 18/18 testes, typecheck e prova visual.
+- Consentimento real e isolamento funcional: pendentes.
+- Nenhum deploy autorizado por este registro.
