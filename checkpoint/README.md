@@ -18,8 +18,8 @@ CHECKPOINT_ID: checkpoint/README.md
 RASTRO: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3
 API_PUBLICA: https://mcp.centralldark.com/api/mcp
 MAIN_OBSERVADA_NA_ENTRADA: be95f3395ed9e4418f39d4a45c58ebe040528ec3
-ULTIMO_PASS: DISCOVERY_PUBLICO_HTTP_200; C08_GATE_AUTH_REVOGADO
-NEXT_CURSOR: Proteger origem 9100 e corrigir PKCE/identidade antes de C09
+ULTIMO_PASS: CLOUD_OAUTH_ANON_GUARD_5_5; DISCOVERY_PUBLICO_HTTP_200; C08_GATE_AUTH_REVOGADO
+NEXT_CURSOR: Reconciliar contratos de autorizacao do backend comercial com Cloud; preservar protecao da origem 9100 e provar C09
 FIXED_POINT: PENDENTE
 ```
 
@@ -58,6 +58,16 @@ FIXED_POINT: PENDENTE
 - F04 — fonte do backend implantado não encontrada na MAIN observada no ingresso documental anterior; reconciliar somente o candidato próprio e os arquivos comprovadamente afetados. Preservar alterações locais e distinguir imagem ativa de código publicado.
 - F05 — checkpoint interno preservado no Core; nesta entrada a MAIN e o HEAD da PR comercial ainda não tinham `checkpoint/README.md` (404). A Casa confirmou o checkout com origin do fork, nenhuma pasta ou caminho de checkpoint rastreado e 65 alterações locais. Criar uma pasta única no owner separado, sem copiar o arquivo interno inteiro ou sobrescrever o checkout.
 - F06 — [recibo histórico da Casa](https://github.com/ServerVpss/CentralDark/pull/2236#issuecomment-7878670318) relata SEGREDO online com heartbeat às 02:00:46 UTC de 20/12/2026 pela CLI própria; execução remota não verificada. A CLI local tem o mesmo blob informado no recibo. A divergência atual entre protocolos está comprovada, mas o estado online atual e a causa individual completa permanecem UNKNOWN. [RASTRO](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3#issuecomment-7891966647).
+
+### Delta comercial — 24/12/2026 (UTC) — Supabase Cloud
+
+- Projeto comercial existente: `lyoigsqluyktoclwdaft`, PostgreSQL 17, CLI 3.4.0. Decisão CHEFE: utilizar capacidades nativas do Cloud para o produto comercial, sem mover indiscriminadamente componentes internos do Hermes.
+- Inventário: 11 estruturas pertinentes existentes, RLS ativo nas 11, 17 políticas nas estruturas consultadas. `public.mcp_devices` e `public.mcp_remote_calls` conservam RLS forçado e acesso direto restrito. Funções com prefixo `mcp_commander_` não encontradas no Cloud; não criar contratos especulativos nem afrouxar permissões.
+- **PASS parcial:** [migração OAuth](../supabase/migrations/20261224043147_commander_oauth_anon_guard.sql), SHA-256 `a551d46dfa42c0c25c2ddc37d11e86ce9091fdd5b3970953b9937fe2517197d9`. Remove exclusivamente a política anônima permissiva e o SELECT de anon em public.oauth_connections. Execução com rollback validada na CLI; aplicação definitiva e leitura independente pelo MCP confirmaram anon bloqueado, privilégios authenticated e service_role preservados, RLS ativo e política removida (5/5 verificações de catálogo).
+- Histórico oficial: versão 20261224043147, nome commander_oauth_anon_guard, registrada após execução; 72 → 73 versões, uma entrada para esta versão, conteúdo SQL correspondente ao executado. Não reaplicar nem reparar as outras versões.
+- Bancada do backend: importação/discovery/negativa 3/3, PKCE e identidade simulados 6/6, transporte MCP isolado com health 3/3 (12/12). Não comprova pareamento OAuth real, autorização do dispositivo, funcionamento do endpoint público ou integração do transporte no backend.
+- **Limites:** somente o delta da correção está versionado no fork; as 72 migrações anteriores do banco compartilhado ainda não foram reconciliadas. Não executar db push/reset indiscriminadamente. Compatibilidade funcional dos consumidores OAuth antigos, isolamento por sessão/dispositivo, revisão de RPCs/views compartilhados, origem 9100 e C09/C10 permanecem pendentes. Sem alteração no código do motor ou deploy.
+- #OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; data UTC 2026-12-24; escopo proteção OAuth; efeito nega leitura anônima direta; teste CLI rollback + catálogo 5/5; recibo versão 20261224043147 e SHA-256 acima. RASTRO no commit deste delta; FIXED_POINT global PENDENTE.
 
 ### Último PASS e próximo passo
 
