@@ -17,9 +17,9 @@ OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
 CHECKPOINT_ID: checkpoint/README.md
 RASTRO: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3
 API_PUBLICA: https://mcp.centralldark.com/api/mcp
-MAIN_OBSERVADA_NA_ENTRADA: be95f3395ed9e4418f39d4a45c58ebe040528ec3
+MAIN_OBSERVADA_NA_ENTRADA: c1443d2430987ac479a31ff731f2bc0e2992211d
 ULTIMO_PASS: CLOUD_OAUTH_ANON_GUARD_5_5; DISCOVERY_PUBLICO_HTTP_200; C08_GATE_AUTH_REVOGADO
-NEXT_CURSOR: Reconciliar contratos de autorizacao do backend comercial com Cloud; preservar protecao da origem 9100 e provar C09
+NEXT_CURSOR: Provar C09 com identidade humana, pareamento e sessao restrita reais; depois C10 com tools/list e uma tools/call somente leitura do ChatGPT ate a Casa, reutilizando a fila e o motor existentes
 FIXED_POINT: PENDENTE
 ```
 
@@ -106,3 +106,46 @@ FIXED_POINT: PENDENTE
 - Segredos, envs, volumes, dependencias instaladas, backups privados e configuracoes de runtime nao foram publicados. O container original permaneceu ativo durante a bancada; nenhum reinicio, deploy, DNS ou tunel alterado.
 - #OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; UTC 2026-12-29T01:20:27Z; efeito: fonte do build vivo recuperada sem regressao dos quatro arquivos mais recentes da MAIN; teste: igualdade SHA-256 4/4, build isolado e fixtures 3/3; recibo: este commit e os hashes acima; FIXED_POINT=PENDENTE para C09/C10 e reproducao integral de imagem.
 - NEXT_CURSOR: conferir publicacao dos cinco arquivos na MAIN; validar typecheck/CI do fork; resolver pendencias de autenticacao antes de qualquer promocao. Nao tocar no App existente nesta missao.
+
+
+### Delta util — ChatGPT como cliente MCP do CentralDark Desktop Commander (2026-12-29)
+
+**Intencao do CHEFE:** disponibilizar o Desktop Commander comercial numa conversa comum do ChatGPT, sem depender do Codex como intermediario. O ChatGPT deve descobrir as ferramentas autorizadas do Commander e chama-las pelo protocolo MCP; o dispositivo Casa continua executando localmente sob a identidade e as permissoes aprovadas pelo proprietario.
+
+**Arquitetura-alvo — sem criar outro motor:**
+
+`ChatGPT (conversa comum)` → conector MCP personalizado autorizado para `https://mcp.centralldark.com/api/mcp` → backend comercial do Commander → identidade humana + sessao + aprovacao nativa por chamada → fila/claim existente → dispositivo pareado SEGREDO → motor Desktop Commander existente via STDIO → recibo e resultado devolvidos a mesma chamada MCP e conversa.
+
+O endpoint publico e a API comercial do fork. Esta arquitetura nao usa o MCP geral do Core, MC-ADMIN, Composio, Gateway interno do Hermes ou catalogo administrativo. A disponibilidade do conector personalizado no ChatGPT depende das capacidades e autorizacoes atuais da conta/workspace; isso precisa ser validado no teste real, nao presumido.
+
+**Reuso comprovado na MAIN observada:**
+
+- Base documental: `c1443d2430987ac479a31ff731f2bc0e2992211d`.
+- `src/index.ts` SHA `8a43e47b5ac877ab20cd5d44436df7f75787a7b3`: o modo `remote-http` inicia o `RemoteHttpBackend` na porta configurada (padrao 9100).
+- `src/remote-http-backend.ts` SHA `f2c2dd3bf2b0bd42c6b762bbc66b982f8bf44c91`: contem descoberta de informacoes e fluxo de pareamento/OAuth; `/api/mcp-info` declara `pairingOnly: true`.
+- `centraldark/device-session.mjs` SHA `c845c492d09a9179164f6afcba68138fbfb5b0d5`: reutiliza um cliente MCP local por STDIO, consulta chamadas pendentes e devolve resultados ao servidor. Este e o caminho de reuso do motor local, nao prova de integracao externa completa.
+- `README.md` SHA `a2a82eee8bd6a8b09b37f0c1190438213fa5c5dd`: ja documenta ChatGPT/Claude Web com o launcher remoto upstream do Desktop Commander. Essa documentacao generica nao prova que o endpoint comercial CentralDark funcione como conector ChatGPT.
+
+**Lacunas comprovadas no codigo atual — nao declarar integrado:**
+
+1. O backend atual nao implementa `/api/mcp` nem o transporte MCP remoto esperado por um cliente ChatGPT.
+2. O backend atual nao apresenta as rotas `/device/calls/pending` e `/device/calls/:id/result` que o cliente `device-session.mjs` consome. Reconciliar o contrato cliente/servidor antes de ligar o fluxo.
+3. O backend ainda informa `pairingOnly: true`; C09 (pareamento, identidade e sessao reais) e C10 (primeira ferramenta) continuam PENDENTES.
+4. O helper `tokenPayload` apenas decodifica claims do JWT. Nao tratar essa leitura como verificacao criptografica da assinatura. Preservar o gate C05/C08 e usar a validacao de identidade ja aprovada quando comprovada.
+5. Nao ha prova de uma chamada real ChatGPT → API comercial → dispositivo SEGREDO → motor local → resposta na mesma conversa. Testes simulados, fixtures, discovery HTTP 200 e README nao substituem essa prova.
+
+**Menor plano de integracao e aceite:**
+
+1. Reconciliar os contratos atuais de pareamento, sessao, fila, claim, resultado, revogacao e transporte; confirmar a origem HTTPS e o bind real sem alterar producao.
+2. Na bancada isolada, completar o transporte MCP remoto no backend comercial existente. Reutilizar a fila e o `device-session.mjs`; nao criar outro MCP, executor, motor, fila ou catalogo paralelo.
+3. Implementar descoberta dinamica pelo protocolo MCP (`tools/list`) e chamada (`tools/call`) sobre as ferramentas reais do motor local. Nao cadastrar ferramentas uma a uma.
+4. Transportar a identidade humana verificavel e a sessao autorizada ate a chamada. Vincular usuario, sessao e dispositivo. Exigir a aprovacao nativa aplicavel a cada operacao; nao usar `allow` geral nem transformar credencial de servico em identidade humana.
+5. Primeiro teste ponta a ponta: uma ferramenta somente leitura, em dispositivo de teste identificado, chamada de uma conversa comum do ChatGPT e resultado real devolvido a mesma conversa.
+6. Contraprovar chamadas sem sessao, sessao expirada/revogada, outro usuario/dispositivo, ferramenta fora do escopo, aprovacao negada, dispositivo offline, timeout, perda de resposta, repeticao e chamadas concorrentes. Resultado incerto deve ser reconciliado sem executar duas vezes.
+7. Manter a origem HTTPS existente e a porta interna protegida; nao abrir porta publica, trocar credenciais, alterar DNS/Worker, reiniciar, fazer deploy ou migrar dados por este registro. Qualquer promocao exige gates e aceite proprios.
+
+**Cristalizacao de habilidade deterministica:** depois de uma chamada real ponta a ponta passar e a mesma operacao ser repetida com recibos equivalentes, transformar somente a sequencia estavel em habilidade deterministica, reutilizando a Skill Mae e a biblioteca operacional unica da CentralDark. Nao criar uma segunda biblioteca no fork nem cristalizar uma receita ainda simulada.
+
+**Status:** `DOCUMENTACAO_ALVO_REGISTRADA`; `CHATGPT_E2E=NAO_COMPROVADO`; `RUNTIME=NAO_ALTERADO`; `FIXED_POINT=PENDENTE`.
+
+**#OBSERVACOES#:** owner `ServerVpss/CentralDarkDesktopCommanderMCP`; doc_ref `checkpoint/README.md`; escopo cliente MCP ChatGPT; base `c1443d2430987ac479a31ff731f2bc0e2992211d`; arquivos consultados: `src/index.ts`, `src/remote-http-backend.ts`, `centraldark/device-session.mjs`, `README.md`; efeito: registra arquitetura-alvo, reuso e lacunas sem alterar runtime; teste: leitura dos quatro arquivos e reconciliacao com C09/C10; recibo: PR comercial deste delta; proximo passo: provar C09 e depois uma chamada C10 real e somente leitura; `FIXED_POINT=PENDENTE`.
