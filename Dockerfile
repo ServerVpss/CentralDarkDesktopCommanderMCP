@@ -27,4 +27,4 @@ RUN npm run build
 # Expose port if needed (not specified, so using none)
 
 # Command to run the server
-CMD [ "node", "dist/index.js" ]
+CMD [ "node", "dist/index.js", "remote-http" ]

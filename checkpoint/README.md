@@ -85,3 +85,24 @@ FIXED_POINT: PENDENTE
 - Web em bancada: 18/18 testes, typecheck e prova visual.
 - Consentimento real e isolamento funcional: pendentes.
 - Nenhum deploy autorizado por este registro.
+
+### Preservacao da fonte implantada C06 - 2026-12-29 UTC
+
+- Owner: ServerVpss/CentralDarkDesktopCommanderMCP. Escopo exclusivo: preservar fonte e receita de build do App comercial, sem deploy ou mudanca no Core.
+- Baseline MAIN: `c9c526a7a75d2e8011f3a499bb412f77c922892f`. Commit registrado no EasyPanel (relato da investigacao anterior): `4509a79f01de91fcc682ffb5e0eae97cf75c12ca`.
+- Imagem observada: `centraldark/commandermcp:remote-http-c06`, ID `sha256:eafa950cc2f7293e6be0c38f66360acdd1a887c5c965fedce17da3704c157adc`; container `68ebde879ba3`, pacote 0.3.8-alpha.0. Dockerfile/entrada `node dist/index.js remote-http`.
+- Comparacao por blob de 646 arquivos selecionados da imagem: 638 iguais a MAIN, quatro deltas recuperados literalmente, quatro atualizacoes posteriores da MAIN conservadas. Nao se trata de copia integral da imagem ou dos dados privados.
+
+| Fonte preservada | SHA-256 dos bytes da imagem |
+| --- | --- |
+| `Dockerfile` | `c89ee0a56eab59cb1117f035f614e23cf5ad3b482f5bb6a0c75d6f471f192fb9` |
+| `src/index.ts` | `1929b518b364aa7ad5447828a0b173da74458683d9e5f170c4bd22efd42444b0` |
+| `src/remote-http-backend.ts` | `9535b3c40eef791c41d9e93460bff5dfbf304aede105567d385162f59aaf106c` |
+| `web/src/routes/mcp-autorizar.tsx` | `34cc78ed6d28e08fa80f2a4b073e5988bffd4b727a484533dab1beee061ebd2a` |
+
+- Preservadas as versoes MAIN de `centraldark/README.md`, `src/npm-scripts/remote.ts`, `src/utils/terminal-timestamps.ts` e `web/README.md`. Nenhuma reversao de melhorias ja publicadas.
+- Testes em bancada descartavel, sem rede ou montagem de producao, com dependencias da imagem: `npm run build` PASS; discovery de fixture HTTP 200; PKCE invalido HTTP 400; revogacao sem credenciais HTTP 401; limite pairing-only (/api/mcp HTTP 404) confirmado. Sintaxe TSX PASS; typecheck web completo e OAuth real nao homologados.
+- O backend recuperado e o mesmo snapshot local C06/C08 identificado pelo SHA acima; as pendencias de autenticacao C05/C08 deste checkpoint permanecem abertas. Preservar fonte nao significa aprovar seguranca, pareamento, transporte MCP ou promover release. Nao reproduzir o deploy automaticamente com base neste registro.
+- Segredos, envs, volumes, dependencias instaladas, backups privados e configuracoes de runtime nao foram publicados. O container original permaneceu ativo durante a bancada; nenhum reinicio, deploy, DNS ou tunel alterado.
+- #OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; UTC 2026-12-29T01:20:27Z; efeito: fonte do build vivo recuperada sem regressao dos quatro arquivos mais recentes da MAIN; teste: igualdade SHA-256 4/4, build isolado e fixtures 3/3; recibo: este commit e os hashes acima; FIXED_POINT=PENDENTE para C09/C10 e reproducao integral de imagem.
+- NEXT_CURSOR: conferir publicacao dos cinco arquivos na MAIN; validar typecheck/CI do fork; resolver pendencias de autenticacao antes de qualquer promocao. Nao tocar no App existente nesta missao.

@@ -14,6 +14,7 @@ import { capture } from './utils/capture.js';
 import { logToStderr, logger } from './utils/logger.js';
 import { exitProcess } from './utils/exit-process.js';
 import { runRemote } from './npm-scripts/remote.js';
+import { RemoteHttpBackend } from './remote-http-backend.js';
 import { ensureChromeAvailable } from './tools/pdf/markdown.js';
 import { preloadFileSupport } from './utils/files/index.js';
 
@@ -40,6 +41,13 @@ async function runServer() {
     // Check if first argument is "remote"
     if (process.argv[2] === 'remote') {
       await runRemote();
+      return;
+    }
+
+    if (process.argv[2] === 'remote-http') {
+      const backend = new RemoteHttpBackend();
+      backend.listen(Number(process.env.COMMANDERMCP_HTTP_PORT || 9100), process.env.COMMANDERMCP_HTTP_HOST || '0.0.0.0');
+      logToStderr('info', 'CentralDark remote HTTP backend listening');
       return;
     }
 

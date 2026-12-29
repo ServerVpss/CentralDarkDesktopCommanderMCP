@@ -27,6 +27,12 @@ const CAMPOS = [
 ] as const;
 const CLIENTE_VSCODE = "centraldark.centraldark-vscode-restore";
 const CLIENTE_BRIDGE = "centraldark.remote-bridge";
+type OAuthConsentDetails = {
+  authorization_id: string;
+  client: { id: string; name: string; uri?: string; logo_uri?: string };
+  scope: string;
+  redirect_url?: string;
+};
 
 
 
@@ -41,6 +47,7 @@ export default function AutorizarMcp() {
   const [callbackPendente, alterarCallbackPendente] = useState("");
   const janelaRetorno = useRef<Window | null>(null);
   const [retornoAutomatico, alterarRetornoAutomatico] = useState(false);
+  const [oauthDetails, alterarOAuthDetails] = useState<OAuthConsentDetails | null>(null);
   const backgroundAttempt = useRef<{url:string; startedAt:number; pending:boolean} | null>(null);
   const backgroundAbort = useRef<AbortController | null>(null);
   const launchAttempt = useRef(false);
@@ -141,7 +148,7 @@ export default function AutorizarMcp() {
       alterarPairCode(code);
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     }
-    if (!query.get("client_id")) return;
+    if (!query.get("client_id") && !query.get("authorization_id")) return;
     let ativo = true;
     supabase.auth.getSession().then(({data, error}) => {
       if (ativo && (error || !data.session)) {
@@ -152,18 +159,40 @@ export default function AutorizarMcp() {
     return () => { ativo = false; };
   }, []);
 
+  useEffect(() => {
+    const authorizationId = params?.get("authorization_id");
+    if (!authorizationId) return;
+    let ativo = true;
+    supabase.auth.oauth.getAuthorizationDetails(authorizationId).then(({ data, error }) => {
+      if (!ativo) return;
+      if (error || !data) {
+        alterarErroEnvio(error?.message || "Não foi possível carregar os detalhes da autorização OAuth.");
+        return;
+      }
+      alterarOAuthDetails(data);
+      if (data.redirect_url) window.location.assign(data.redirect_url);
+    }).catch(error => {
+      if (ativo) alterarErroEnvio(error instanceof Error ? error.message : "Não foi possível carregar a autorização OAuth.");
+    });
+    return () => { ativo = false; };
+  }, [params]);
+
   const clientId = params?.get("client_id") ?? "";
-  const dispositivo = clientId === CLIENTE_BRIDGE || clientId === CLIENTE_VSCODE;
+  const authorizationId = params?.get("authorization_id") ?? "";
+  const oauthConsent = Boolean(authorizationId);
+  const resolvedClientId = clientId || oauthDetails?.client.id || "";
+  const dispositivo = resolvedClientId === CLIENTE_BRIDGE || resolvedClientId === CLIENTE_VSCODE;
   const apresentacao = oauthClientPresentation(params || new URLSearchParams());
   const nome = dispositivo
-    ? (clientId === CLIENTE_BRIDGE ? "CentralDark Remote Bridge" : "CentralDark · Vibe Coding")
-    : apresentacao.name;
+    ? (resolvedClientId === CLIENTE_BRIDGE ? "CentralDark Remote Bridge" : "CentralDark · Vibe Coding")
+    : oauthDetails?.client.name || apresentacao.name;
   const sucesso = (confirmado && dispositivo) || estadoOAuth === "authenticated";
   const falha = params?.get("error") || "";
-  const scopes = (params?.get("scope") || "mcp").split(/\s+/).filter(Boolean);
+  const scopes = (oauthDetails?.scope || params?.get("scope") || "mcp").split(/\s+/).filter(Boolean);
   const pedidoCompleto = dispositivo
     ? Boolean(params?.get("pair_id") && params?.get("pair_nonce"))
-    : Boolean(clientId && params?.get("redirect_uri") && params?.get("response_type") === "code"
+    : oauthConsent ? Boolean(oauthDetails)
+    : Boolean(resolvedClientId && params?.get("redirect_uri") && params?.get("response_type") === "code"
       && params?.get("code_challenge") && params?.get("code_challenge_method") === "S256");
   const autorizado = pedidoCompleto && (!dispositivo || /^[A-F0-9]{4}-[A-F0-9]{4}$/.test(pairCode.trim()));
   const titulo = dispositivo ? "Confirmar pareamento" : "Autorizar acesso MCP";
@@ -191,6 +220,13 @@ export default function AutorizarMcp() {
       retorno = reserveOAuthReturnWindow();
     }
     try {
+      if (oauthConsent) {
+        const { data, error } = await supabase.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
+        if (error || !data?.redirect_url) throw new Error(error?.message || "Não foi possível aprovar a autorização OAuth.");
+        alterarConfirmado(true);
+        window.location.assign(data.redirect_url);
+        return;
+      }
       // Reutilizar o Supabase Auth existente, com sessão própria deste domínio.
       // O servidor valida JWT, user_roles e escopo; sessão local não autoriza por si só.
       const { data, error } = await supabase.auth.getSession();
