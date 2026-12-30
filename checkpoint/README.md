@@ -15,7 +15,7 @@
 MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
 OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
 CHECKPOINT_ID: checkpoint/README.md
-RASTRO: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3
+RASTRO: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/5
 API_PUBLICA: https://mcp.centralldark.com/api/mcp
 MAIN_OBSERVADA_NA_ENTRADA: c1443d2430987ac479a31ff731f2bc0e2992211d
 ULTIMO_PASS: CLOUD_OAUTH_ANON_GUARD_5_5; DISCOVERY_PUBLICO_HTTP_200; C08_GATE_AUTH_REVOGADO
