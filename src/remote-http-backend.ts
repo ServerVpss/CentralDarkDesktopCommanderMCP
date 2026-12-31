@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -9,13 +9,9 @@ const PROTOCOL = 'centraldark-device-v1';
 const CLIENT_ID = 'd8ba9ce9-38f1-4c0f-bd81-208fb15a52aa';
 const DEVICE_TTL_MS = 10 * 60 * 1000;
 const opaque = /^[A-Za-z0-9_-]{32,128}$/;
-const BRIDGE_CLIENT = 'centraldark.remote-bridge';
 const PAIR_TTL_MS = 2 * 60_000;
 const MAX_PENDING = 256;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
-function equalSecretHash(a: string, b: string): boolean {
-    return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-}
 const uuid = /^[a-f0-9-]{36}$/i;
 
 type PendingDevice = {
@@ -32,8 +28,6 @@ type PendingDevice = {
     sessionId?: string;
     authorizationCode?: string;
     exchanging?: boolean;
-    pairSecretHash?: string;
-    pairNonce?: string;
 };
 
 type BackendOptions = {
@@ -169,50 +163,87 @@ export class RemoteHttpBackend {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
             return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: true });
         }
-        // Same challenge contract as the installed native client. It grants
-        // no device access; the owner must separately consent to a scoped grant.
-        if (req.method === 'POST' && url.pathname === '/device/pair/start') {
-            if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
-            if (this.pending.size >= MAX_PENDING) return json(res, 429, { ok: false, error: 'pair_rate_limited' });
+        // Native appliance consent uses the authenticated Supabase session in its vault.
+        // Pairing/credential digests and account/session binding live in the existing database.
+        if (req.method === 'POST' && ['/device/pair/start','/device/pair/status','/device/pair/approve'].includes(url.pathname)) {
+            if (!this.admin || !this.publishableKey) return json(res, 503, { ok: false, error: 'scoped_device_backend_not_configured' });
+            const bearer = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+            if (!owner) return json(res, 401, { ok: false, error: 'unauthorized' });
             const body = await readBody(req);
-            if (body.executor !== 'remote-bridge' || body.surface !== 'tauri-windows-tray')
-                return json(res, 400, { ok: false, error: 'unsupported_surface' });
-            const id = randomUUID(), secret = randomBytes(32).toString('base64url');
-            const item: PendingDevice = {
-                deviceCode: id, userCode: makeUserCode(), codeChallenge: '',
-                deviceName: String(body.device_name || 'SEGREDO').slice(0, 160),
-                createdAt: this.now(), expiresAt: this.now() + PAIR_TTL_MS,
-                pairSecretHash: digest(secret), pairNonce: randomBytes(32).toString('base64url'),
-            };
-            this.pending.set(id, item);
-            return json(res, 201, { ok: true, pair_id: id, pair_secret: secret,
-                code: item.userCode, expires_at: new Date(item.expiresAt).toISOString() });
+            if (body.expected_owner_user_id && body.expected_owner_user_id !== owner.sub)
+                return json(res, 403, { ok: false, error: 'device_owner_mismatch' });
+            const rpcOwner = { p_user: owner.sub, p_session: owner.session_id };
+            if (url.pathname === '/device/pair/start') {
+                if (body.executor !== 'remote-bridge' || body.surface !== 'tauri-windows-tray')
+                    return json(res, 400, { ok: false, error: 'unsupported_surface' });
+                const id = randomUUID(), secret = randomBytes(32).toString('base64url'), code = makeUserCode();
+                const expires = new Date(this.now() + PAIR_TTL_MS).toISOString();
+                const { data, error } = await this.admin.rpc('mcp_commander_native_pair_start', {
+                    ...rpcOwner, p_pair: id, p_name: String(body.device_name || 'SEGREDO').slice(0,160),
+                    p_secret_digest: digest(secret), p_code_digest: digest(code), p_expires: expires,
+                });
+                if (error || data !== id) return json(res, error?.code === '54000' ? 429 : 403, { ok: false, error: 'pairing_admin_required' });
+                return json(res, 201, { ok: true, pair_id: id, pair_secret: secret, code, expires_at: expires });
+            }
+            if (typeof body.secret !== 'string' || !opaque.test(body.secret) || typeof body.id !== 'string' || !uuid.test(body.id))
+                return json(res, 400, { ok: false, error: 'invalid_challenge' });
+            const proof = { ...rpcOwner, p_pair: body.id, p_secret_digest: digest(body.secret) };
+            // Deterministic domain-separated credentials from the high-entropy challenge secret
+            // enable replay-safe delivery after a lost approval response. Never store plaintext.
+            const token = createHash('sha256').update('centraldark-native-access:').update(body.secret).digest('base64url');
+            const refresh = createHash('sha256').update('centraldark-native-refresh:').update(body.secret).digest('base64url');
+            if (url.pathname === '/device/pair/status') {
+                const { data, error } = await this.admin.rpc('mcp_commander_native_pair_status', proof);
+                if (error) return json(res, 403, { status: 'denied' });
+                if (data?.status !== 'approved') return json(res, 200, { status: data?.status === 'pending' ? 'pending' : 'denied' });
+                const verified = await this.admin.rpc('mcp_commander_native_device_identity', {p_access_digest:digest(token)});
+                if (verified.error || !verified.data || verified.data.user_id !== owner.sub || verified.data.session_id !== owner.session_id || verified.data.device_id !== data.device_id)
+                    return json(res, 403, { status: 'denied' });
+                return json(res, 200, { status: 'approved', token, refresh_token: refresh, device_id: data.device_id,
+                    token_expires_at: data.token_expires_at, owner_binding: 'matched' });
+            }
+            if (typeof body.code !== 'string' || !/^[A-F0-9]{4}-[A-F0-9]{4}$/.test(body.code))
+                return json(res, 400, { ok: false, error: 'invalid_pairing_code' });
+            const { data, error } = await this.admin.rpc('mcp_commander_native_pair_approve', {
+                ...proof, p_code_digest: digest(body.code), p_device: randomUUID(),
+                p_access_digest: digest(token), p_refresh_digest: digest(refresh),
+            });
+            if (error || !data?.ok || data.owner_binding !== 'matched') return json(res, 403, { ok: false, error: 'pairing_denied' });
+            return json(res, 200, { ...data, status:'approved', token, refresh_token:refresh });
         }
-        if (req.method === 'GET' && url.pathname === '/authorize' &&
-            req.headers['x-centraldark-pairing-route'] === 'mcp-v1') {
-            const id = url.searchParams.get('pair_id') || '';
-            const item = this.pending.get(id);
-            if (url.searchParams.get('client_id') !== BRIDGE_CLIENT || !item?.pairNonce)
-                return json(res, 400, { ok: false, error: 'invalid_pairing_challenge' });
-            const consent = new URL('/mcp-autorizar', this.publicOrigin);
-            consent.search = new URLSearchParams({ client_id: BRIDGE_CLIENT, pair_id: id,
-                pair_nonce: item.pairNonce, scope: 'mcp', auth_method: 'code' }).toString();
-            res.statusCode = 302;
-            res.setHeader('Cache-Control', 'no-store');
-            res.setHeader('Location', consent.href);
-            res.end();
-            return;
-        }
-        if (req.method === 'POST' && url.pathname === '/device/pair/status') {
+        if (req.method === 'POST' && ['/device/heartbeat','/device/token/refresh','/device/devices/self/revoke'].includes(url.pathname)) {
+            if (!this.admin) return json(res, 503, {ok:false,error:'scoped_device_backend_not_configured'});
+            const token = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            if (!token || !opaque.test(token)) return json(res, 401, {ok:false,error:'unauthorized'});
             const body = await readBody(req);
-            const item = this.pending.get(String(body.id || ''));
-            if (!item?.pairSecretHash || typeof body.secret !== 'string' ||
-                !opaque.test(body.secret) || !equalSecretHash(item.pairSecretHash, digest(body.secret)))
-                return json(res, 403, { status: 'denied' });
-            return json(res, 200, { status: 'pending' });
+            if (typeof body.device_id !== 'string' || !uuid.test(body.device_id) ||
+                typeof body.expected_owner_user_id !== 'string' || !uuid.test(body.expected_owner_user_id))
+                return json(res, 400, {ok:false,error:'invalid_device'});
+            if (url.pathname === '/device/token/refresh') {
+                const next = randomBytes(32).toString('base64url'), refresh = randomBytes(32).toString('base64url');
+                const {data,error} = await this.admin.rpc('mcp_commander_native_device_rotate', {
+                    p_refresh_digest:digest(token),p_user:body.expected_owner_user_id,p_device:body.device_id,
+                    p_new_access_digest:digest(next),p_new_refresh_digest:digest(refresh),
+                });
+                if (error || !data?.ok) return json(res,401,{ok:false,error:'invalid_refresh'});
+                return json(res,200,{...data,token:next,refresh_token:refresh});
+            }
+            const { data: identity, error } = await this.admin.rpc('mcp_commander_native_device_identity',{p_access_digest:digest(token)});
+            if (error || !identity) return json(res,401,{ok:false,error:'unauthorized'});
+            if (identity.user_id!==body.expected_owner_user_id || identity.device_id!==body.device_id)
+                return json(res,403,{ok:false,error:'device_owner_mismatch'});
+            const args={p_user:identity.user_id,p_session:identity.session_id,p_device:identity.device_id};
+            if (url.pathname === '/device/devices/self/revoke') {
+                const r=await this.admin.rpc('mcp_commander_revoke',args);
+                return r.error?json(res,403,{ok:false,error:'revoke_denied'}):json(res,200,{ok:r.data===true,device_id:identity.device_id,owner_binding:'matched'});
+            }
+            const caps=body.capabilities && typeof body.capabilities==='object' && !Array.isArray(body.capabilities)?body.capabilities:{};
+            // Presence/readiness are separate: do not assert remote execution
+            // readiness merely because native heartbeat arrived.
+            const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:false,p_capabilities:caps});
+            return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,owner_binding:'matched',execution_ready:false});
         }
-        // Scope parity: no approval or bearer token is minted by the challenge.
-        // The commercial scoped-device grant is a separate, still-required gate.
         if (req.method === 'POST' && url.pathname === '/authorize')
             return json(res, 503, { ok: false, error: 'scoped_device_grant_not_ready' });
         if (req.method === 'POST' && url.pathname === '/device/start') {
@@ -235,7 +266,7 @@ export class RemoteHttpBackend {
         if (req.method === 'GET' && url.pathname === '/oauth/callback') {
             const item = this.pending.get(url.searchParams.get('state') || '');
             const code = url.searchParams.get('code');
-            if (!item || item.pairSecretHash || !code || item.expiresAt <= this.now()) return json(res, 400, { error: 'authorization_expired' });
+            if (!item || !code || item.expiresAt <= this.now()) return json(res, 400, { error: 'authorization_expired' });
             // The callback only receives the authorization code. The original
             // PKCE verifier remains with the device and arrives during polling.
             if (item.authorizationCode || item.exchanging || item.accessToken)
@@ -246,7 +277,7 @@ export class RemoteHttpBackend {
         if (req.method === 'POST' && url.pathname === '/device/poll') {
             const body = await readBody(req);
             const item = this.pending.get(String(body.device_code || ''));
-            if (!item || item.pairSecretHash || item.expiresAt <= this.now()) return json(res, 400, { error: 'expired_token' });
+            if (!item || item.expiresAt <= this.now()) return json(res, 400, { error: 'expired_token' });
             if (typeof body.code_verifier !== 'string' || createHash('sha256').update(body.code_verifier).digest('base64url') !== item.codeChallenge) {
                 return json(res, 400, { error: 'invalid_grant' });
             }
