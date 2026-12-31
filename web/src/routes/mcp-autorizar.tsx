@@ -12,6 +12,7 @@
  */
 import { rememberPairing, pairingCodeFromFragment, isLoopbackOAuthCallback, validatedOAuthCallback, oauthCompletionReceipt, oauthClientPresentation, reserveOAuthReturnWindow, closeOAuthReturnWindow, canDeliverOAuthInBackground, deliverOAuthInBackground, oauthNativeLaunchUrl, deliverOAuthFallbackInCurrentTab } from "@/lib/return-to";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { oauthConsentView } from "@/lib/oauth-consent-view";
 import { supabase } from "@/integrations/supabase/client";
 import { Check, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -180,6 +181,7 @@ export default function AutorizarMcp() {
   const clientId = params?.get("client_id") ?? "";
   const authorizationId = params?.get("authorization_id") ?? "";
   const oauthConsent = Boolean(authorizationId);
+  const consentView = oauthConsentView(clientId, authorizationId, Boolean(oauthDetails), Boolean(erroEnvio));
   const resolvedClientId = clientId || oauthDetails?.client.id || "";
   const dispositivo = resolvedClientId === CLIENTE_BRIDGE || resolvedClientId === CLIENTE_VSCODE;
   const apresentacao = oauthClientPresentation(params || new URLSearchParams());
@@ -195,7 +197,7 @@ export default function AutorizarMcp() {
     : Boolean(resolvedClientId && params?.get("redirect_uri") && params?.get("response_type") === "code"
       && params?.get("code_challenge") && params?.get("code_challenge_method") === "S256");
   const autorizado = pedidoCompleto && (!dispositivo || /^[A-F0-9]{4}-[A-F0-9]{4}$/.test(pairCode.trim()));
-  const titulo = dispositivo ? "Confirmar pareamento" : "Autorizar acesso MCP";
+  const titulo = oauthConsent ? "Parear conta" : dispositivo ? "Confirmar pareamento" : "Autorizar acesso MCP";
 
   async function enviarConsentimento(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -388,9 +390,13 @@ export default function AutorizarMcp() {
             </div>
           ) : !params ? (
             <p role="status" className="py-4 text-sm text-muted-foreground">Carregando solicitação…</p>
-          ) : !clientId ? (
+          ) : consentView === "invalid" ? (
             <p role="alert" className="py-4 text-sm text-muted-foreground">
               Inicie a conexão pelo cliente MCP ou pelo aplicativo CentralDark para receber uma solicitação válida.
+            </p>
+          ) : consentView === "loading" || consentView === "error" ? (
+            <p role={consentView === "error" ? "alert" : "status"} className="py-4 text-sm text-muted-foreground">
+              {consentView === "error" ? erroEnvio : "Verificando a conta e a solicitação de vínculo..."}
             </p>
           ) : (
             <>
@@ -424,13 +430,13 @@ export default function AutorizarMcp() {
                 <div className="space-y-0 px-3">
                   <div className="flex items-center gap-2 border-b border-border py-2.5">
                     <KeyRound className="size-4 shrink-0 text-gold" aria-hidden="true" />
-                    <p className="min-w-0 flex-1 text-xs">{dispositivo ? "Confirmar autorização de pareamento" : "Acessar o MCP com os escopos aprovados"}</p>
+                    <p className="min-w-0 flex-1 text-xs">{oauthConsent ? "Confirmar identidade da conta" : dispositivo ? "Confirmar autorização de pareamento" : "Acessar o MCP com os escopos aprovados"}</p>
                     <Check className="size-4 shrink-0 text-gold" aria-hidden="true" />
                   </div>
                   <div className="flex items-center gap-2 py-2.5">
                     <ShieldCheck className="size-4 shrink-0 text-gold" aria-hidden="true" />
                     <p className="min-w-0 flex-1 text-xs">
-                      {scopes.includes("admin") ? "Inclui acesso administrativo solicitado" : dispositivo ? "O teste de pareamento não libera execução remota" : "Acesso limitado às permissões da conta"}
+                      {oauthConsent ? "O dispositivo e o acesso serão confirmados no próximo passo" : scopes.includes("admin") ? "Inclui acesso administrativo solicitado" : dispositivo ? "O teste de pareamento não libera execução remota" : "Acesso limitado às permissões da conta"}
                     </p>
                     <Check className="size-4 shrink-0 text-gold" aria-hidden="true" />
                   </div>
@@ -475,7 +481,7 @@ export default function AutorizarMcp() {
                     Cancelar
                   </Button>
                   <Button type="submit" className="glow-gold" disabled={!autorizado || enviando}>
-                    {enviando ? "Validando sessão..." : dispositivo ? "Confirmar" : "Autorizar"}
+                    {enviando ? "Validando sessão..." : oauthConsent ? "Parear" : dispositivo ? "Confirmar" : "Autorizar"}
                   </Button>
                 </div>
               </form>

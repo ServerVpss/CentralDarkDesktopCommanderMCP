@@ -15,7 +15,15 @@ export function pairingCodeFromFragment(query: URLSearchParams, hash: string): s
 export function safePairingPath(value: string): string | null {
   if (!value.startsWith("/mcp-autorizar?") || value.length > 8192) return null;
   const url = new URL(value, "https://mcp.centralldark.com");
-  if (url.origin !== "https://mcp.centralldark.com" || url.pathname !== "/mcp-autorizar" || !url.searchParams.get("client_id")) return null;
+  if (url.origin !== "https://mcp.centralldark.com" || url.pathname !== "/mcp-autorizar") return null;
+  // Native GoTrue OAuth resumes solely by its opaque authorization identifier.
+  // Never preserve a token, fragment, code, redirect URI, or mixed legacy request.
+  if (url.searchParams.has("authorization_id")) {
+    const identifiers = url.searchParams.getAll("authorization_id");
+    if (identifiers.length !== 1 || !/^[A-Za-z0-9_-]{16,128}$/.test(identifiers[0]) || url.hash || url.searchParams.has("client_id")) return null;
+    return "/mcp-autorizar?" + new URLSearchParams({authorization_id: identifiers[0]}).toString();
+  }
+  if (!url.searchParams.get("client_id")) return null;
   const code = pairingCodeFromFragment(url.searchParams, url.hash);
   if (url.hash && !code) return null;
   const params = new URLSearchParams();
