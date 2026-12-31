@@ -37,11 +37,11 @@ try{
  denyUserInfo=true;r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(new URL(r.headers.get('location')).searchParams.get('error'),'access_denied');assert.equal(calls.length,0);
  denyUserInfo=false;r=await get('/authorize?'+new URLSearchParams(params));loc=new URL(r.headers.get('location'));upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
  r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'strict-origin');
- const cookie=r.headers.get('set-cookie').split(';')[0];const html=await r.text();assert.ok(html.includes('Casa &lt;fixture&gt;'));assert.ok(html.includes('Até eu revogar ou sair da conta'));assert.ok(html.includes('name="capability"'));assert.ok(!html.includes(jwt));assert.ok(!html.includes('NEVER_DELIVER'));
+ const cookie=r.headers.get('set-cookie').split(';')[0];const html=await r.text();assert.ok(html.includes('Casa &lt;fixture&gt;'));assert.ok(html.includes('permanente até sair da conta ou revogar'));assert.ok(!html.includes('name="capability"')&&!html.includes('name="duration"'));assert.ok(!html.includes(jwt));assert.ok(!html.includes('NEVER_DELIVER'));
  const ticket=html.match(/name="ticket" value="([^"]+)"/)[1],csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
- r=await post('/authorize',{ticket,csrf:'invalid',device,decision:'allow',duration:'persistent',capability:'list_processes'},{Origin:origin,Cookie:cookie});assert.equal(r.status,403);
- r=await post('/authorize',{ticket,csrf,device,decision:'allow',duration:'persistent',capability:'list_processes'},{Origin:'null',Cookie:cookie});assert.equal(r.status,403);
- r=await post('/authorize',{ticket,csrf,device,decision:'allow',duration:'persistent',capability:'list_processes'},{Origin:origin,Cookie:cookie});assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.ok(r.headers.get('content-security-policy').includes("form-action 'none'"));const completed=await r.text();assert.ok(completed.includes('http-equiv="refresh"'));const exact=completed.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&');loc=new URL(exact);assert.equal(loc.origin,'https://chatgpt.com');assert.equal(loc.searchParams.get('iss'),origin);assert.equal(loc.searchParams.get('state'),params.state);
+ r=await post('/authorize',{ticket,csrf:'invalid',device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,403);
+ r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:'null',Cookie:cookie});assert.equal(r.status,403);
+ r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.ok(r.headers.get('content-security-policy').includes("form-action 'none'"));const completed=await r.text();assert.ok(completed.includes('http-equiv="refresh"'));const exact=completed.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&');loc=new URL(exact);assert.equal(loc.origin,'https://chatgpt.com');assert.equal(loc.searchParams.get('iss'),origin);assert.equal(loc.searchParams.get('state'),params.state);
  const code=loc.searchParams.get('code');assert.ok(code);assert.notEqual(code,jwt);assert.equal(grant.p_code_digest,hash(code));
  const exchange={grant_type:'authorization_code',client_id:client,redirect_uri:redirect,resource,code,code_verifier:verifier};
  r=await post('/token',{...exchange,resource:'https://other.invalid'});assert.equal(r.status,400);
@@ -65,7 +65,7 @@ try{
   assert.ok((await denied.text()).includes('access_denied'));
   assert.equal(calls.filter(x=>x.startsWith('mcp_commander_oauth_issue')).length,before);
  }
- const c=await consentForLease();r=await post('/authorize',{ticket:c.ticket,csrf:c.csrf,device,decision:'allow',duration:'lease',capability:'list_processes'},{Origin:origin,Cookie:c.cookie});
+ const c=await consentForLease();r=await post('/authorize',{ticket:c.ticket,csrf:c.csrf,device,decision:'allow'},{Origin:origin,Cookie:c.cookie});
  const leaseBody=await r.text();assert.ok(leaseBody.includes('code='));assert.equal(calls.at(-1),'mcp_commander_oauth_issue');
  const leaseLoc=new URL(leaseBody.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&'));
  const leaseExchange={...exchange,code:leaseLoc.searchParams.get('code')};
