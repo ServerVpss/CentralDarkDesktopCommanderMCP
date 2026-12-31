@@ -112,7 +112,7 @@ export class RemoteHttpBackend {
         const releasePin=options.nativeMotorManifestSha256??process.env.CENTRALDARK_NATIVE_MOTOR_MANIFEST_SHA256;
         const pinnedNative=this.admin&&releasePin?createNativeReadiness(this.admin,releasePin,this.now):undefined;
         const explicit=!!options.exactReadiness&&!!options.exactToolsets;
-        const exactToolsets=explicit?options.exactToolsets:pinnedNative?.exactToolsets;
+        const exactToolsets:ExactToolsetOptions|undefined=explicit?options.exactToolsets:pinnedNative?.exactToolsets;
         const exactReadiness=explicit?options.exactReadiness:pinnedNative?.exactReadiness;
         const exactEnabled=!!this.admin&&!!exactReadiness&&!!exactToolsets;
         this.exactNativeEnabled=exactEnabled;
@@ -122,6 +122,7 @@ export class RemoteHttpBackend {
             authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin),
             resource: this.resourceOAuth.resource,
             exactTools: exactEnabled ? new CommanderExactPublicTools({authenticate:token=>this.resourceOAuth.authenticate(token),...createSupabaseExactToolAdapter(this.admin,exactReadiness)}) : undefined,
+            stepUpAvailable: exactEnabled&&exactToolsets ? async p=>{const set=await exactToolsets.resolvePolicySet({ownerId:p.ownerId,sessionId:p.sessionId,deviceId:p.deviceId,upstreamClientId:this.clientId});return Array.isArray(set)&&set.length>0;} : undefined,
         }) : null;
     }
 

@@ -66,6 +66,8 @@ export class CommanderResourceOAuth {
  private readonly consents=new Map<string,Consent>();
  private readonly waiting=new Map<string,{flow:ExternalFlow;context:Parameters<ReturnType<typeof createToolsetConsentAdapter>['status']>[0];pending:NonNullable<Awaited<ReturnType<ReturnType<typeof createToolsetConsentAdapter>['prepare']>>>;code:string;cookie:string;expires:number}>();
  private scopes(){return this.options.exactToolsets?[SCOPE,'mcp.tools']:[SCOPE]}
+ private requestedScope(v:string|null){if(v===null)return null;const xs=v.split(' ');if(xs.length===1&&this.scopes().includes(xs[0]))return xs[0];if(this.options.exactToolsets&&xs.length===2&&new Set(xs).size===2&&xs.includes(SCOPE)&&xs.includes('mcp.tools'))return 'mcp.tools';return null;}
+
  private async policySet(ownerId:string,sessionId:string,deviceId:string){return this.options.exactToolsets?.resolvePolicySet({ownerId,sessionId,deviceId,upstreamClientId:this.options.upstreamClientId})??null}
 
  private readonly fetcher:typeof fetch;
@@ -160,7 +162,7 @@ export class CommanderResourceOAuth {
    if(!unique(p)||p.get('client_id')!==CLIENT||p.get('redirect_uri')!==REDIRECT||!requestedState||requestedState.length>1024){
     json(res,400,{error:'invalid_client_or_redirect'});return true;
    }
-   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL,scope:p.get('scope')||''};
+   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL,scope:this.requestedScope(p.get('scope'))||''};
    if(p.get('resource')!==this.resource||!this.scopes().includes(flow.scope)||p.get('response_type')!=='code'||p.get('code_challenge_method')!=='S256'||!OPAQUE.test(flow.challenge)){
     this.returnClient(res,flow,{error:'invalid_request'});return true;
    }
@@ -247,7 +249,7 @@ export class CommanderResourceOAuth {
    const t=p.get('token')||'';if(OPAQUE.test(t)){const revoked=await this.admin.rpc('mcp_commander_oauth_revoke',{p_digest:digest(t),p_client:CLIENT});if(revoked.error){json(res,503,{error:'temporarily_unavailable'});return true;}}
    json(res,200,{});return true;
   }
-  if(p.get('resource')!==this.resource||p.has('scope')&&!this.scopes().includes(p.get('scope')||'')){json(res,400,{error:'invalid_target'});return true;}
+  if(p.get('resource')!==this.resource||p.has('scope')&&!this.requestedScope(p.get('scope'))){json(res,400,{error:'invalid_target'});return true;}
   const access=random(),refresh=random();let r;
   if(p.get('grant_type')==='authorization_code'){
    const code=p.get('code')||'',verifier=p.get('code_verifier')||'';
@@ -255,12 +257,12 @@ export class CommanderResourceOAuth {
    r=await this.admin.rpc('mcp_commander_oauth_exchange',{p_code_digest:digest(code),p_challenge:challenge(verifier),p_client:CLIENT,p_resource:this.resource,p_redirect:REDIRECT,p_access_digest:digest(access),p_refresh_digest:digest(refresh)});
   }else if(p.get('grant_type')==='refresh_token'){
    const t=p.get('refresh_token')||'';if(!OPAQUE.test(t)){json(res,400,{error:'invalid_grant'});return true;}
-   const requested=p.get('scope');
+   const requested=this.requestedScope(p.get('scope'));
    const refreshArgs={p_refresh_digest:digest(t),p_client:CLIENT,p_resource:this.resource,p_scope:requested||SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)};
    r=await this.admin.rpc('mcp_commander_oauth_refresh',refreshArgs);
    if(!requested&&this.options.exactToolsets&&!r.error&&r.data===null)r=await this.admin.rpc('mcp_commander_oauth_refresh',{...refreshArgs,p_scope:'mcp.tools'});
   }else{json(res,400,{error:'unsupported_grant_type'});return true;}
-  if(r.error||!r.data||typeof r.data.expires_in!=='number'||!Number.isInteger(r.data.expires_in)||r.data.expires_in<=0||r.data.expires_in>300||!this.scopes().includes(r.data.scope)||(p.has('scope')&&r.data.scope!==p.get('scope'))){json(res,400,{error:'invalid_grant'});return true;}
+  if(r.error||!r.data||typeof r.data.expires_in!=='number'||!Number.isInteger(r.data.expires_in)||r.data.expires_in<=0||r.data.expires_in>300||!this.scopes().includes(r.data.scope)||(p.has('scope')&&r.data.scope!==this.requestedScope(p.get('scope')))){json(res,400,{error:'invalid_grant'});return true;}
   json(res,200,{access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:r.data.expires_in,scope:r.data.scope});return true;
  }
 }
