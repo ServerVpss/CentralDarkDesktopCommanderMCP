@@ -37,9 +37,10 @@ const fetchImpl=async(url,o)=>{url=String(url);if(url===client)return Response.j
 const oauth=new CommanderResourceOAuth({admin,publicOrigin:origin,supabaseUrl:upstream,publishableKey:'fixture',upstreamClientId:upstreamClient,fetchImpl,exactToolsets:{resolvePolicySet:async()=>[{tool:'get_config',authorized_roots:[],constraints:{fixture:true}}]}});
 const adapter=createSupabaseExactToolAdapter(admin,{nativeProof:async(_p,r)=>nativeReady?r:null,projectResult:async(_p,_r,v)=>v});
 const exactTools=new CommanderExactPublicTools({authenticate:t=>oauth.authenticate(t),...adapter,now:()=>Date.now()+clockOffset});
-const transport=new PublicCommanderMcpTransport({authenticate:t=>oauth.authenticate(t),queue:{deviceDeadline:async()=>null,enqueueOnce:async()=>{throw Error('legacy queue should not be called')},result:async()=>null},exactTools,allowedHosts:['127.0.0.1:34240']});
+let transport;
 const server=createServer((req,res)=>{const url=new URL(req.url,origin);if(url.pathname==='/api/mcp')void transport.handle(req,res);else void oauth.handle(req,res,url).then(ok=>{if(!ok){res.statusCode=404;res.end();}}).catch(()=>{res.statusCode=500;res.end();});});
-await new Promise(r=>server.listen(34240,'127.0.0.1',r));const base='http://127.0.0.1:34240';
+await new Promise(r=>server.listen(0,'127.0.0.1',r));const host='127.0.0.1:'+server.address().port;const base='http://'+host;
+transport=new PublicCommanderMcpTransport({authenticate:t=>oauth.authenticate(t),queue:{deviceDeadline:async()=>null,enqueueOnce:async()=>{throw Error('legacy queue should not be called')},result:async()=>null},exactTools,allowedHosts:[host]});
 const get=(p,h={})=>fetch(base+p,{redirect:'manual',headers:h});const post=(p,params,headers={})=>fetch(base+p,{method:'POST',redirect:'manual',headers:{'Content-Type':'application/x-www-form-urlencoded',...headers},body:new URLSearchParams(params)});
 const verifier='test-fixture-verifier-aaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const rpc=(token,body,sess)=>fetch(base+'/api/mcp',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json, text/event-stream',Authorization:'Bearer '+token,...(sess?{'Mcp-Session-Id':sess}:{})},body:JSON.stringify(body)});

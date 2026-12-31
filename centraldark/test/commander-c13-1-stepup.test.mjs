@@ -12,7 +12,7 @@ try{
  r=await request({jsonrpc:'2.0',method:'notifications/initialized'},sess);assert.equal(r.status,202);
  r=await request(rpc(2,'tools/list'),sess);const tools=(await r.json()).result.tools;assert.equal(tools.length,24);assert.equal(new Set(tools.map(t=>t.name)).size,24);
  assert.ok(!tools.some(t=>['notepad_search_context','give_feedback_to_desktop_commander'].includes(t.name)));
- for(const t of tools){const scope=t.name==='list_processes'?'mcp.read':'mcp.tools';assert.deepEqual(t._meta.securitySchemes,[{type:'oauth2',scopes:[scope]}]);assert.equal(t.inputSchema.type,'object');}
+ for(const t of tools){const scope=t.name==='list_processes'?'mcp.read':'mcp.tools';assert.deepEqual(t._meta.securitySchemes,[{type:'oauth2',scopes:[scope]}]);assert.equal(t.inputSchema.type,'object');assert.ok(!JSON.stringify(t.inputSchema).includes('"origin"'),t.name);}
  for(const t of tools.filter(t=>t.name!=='list_processes')){r=await request(rpc(3,'tools/call',{name:t.name,arguments:{},_meta:{progressToken:'legacy',scope:'mcp.tools',deviceId:'foreign'}}),sess);const b=(await r.json()).result;assert.equal(b.isError,true,t.name);assert.match(b._meta['mcp/www_authenticate'][0],/error="insufficient_scope".*scope="mcp.tools"/);}
  assert.equal(enqueues,0);assert.equal(exactCalls,0);
  r=await request(rpc(4,'tools/call',{name:'list_processes',arguments:{},_meta:{progressToken:'legacy',scope:'mcp.tools'}}),sess);assert.equal((await r.json()).result.isError,undefined);assert.equal(enqueues,1);assert.equal(exactCalls,0);

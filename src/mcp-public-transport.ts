@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {CommanderExactPublicTools} from './commander-exact-public-tools.js';
+import {CommanderExactPublicTools,publicInputSchema} from './commander-exact-public-tools.js';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {ListToolsRequestSchema,CallToolRequestSchema,type ListToolsResult,type CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -15,13 +15,13 @@ const DESCRIPTORS=JSON.parse(readFileSync(new URL('./commander-tool-manifest.jso
 const authDescriptor=(scope:string)=>[{type:'oauth2',scopes:[scope]}];
 const withAuth=(d:any,scope:string)=>({...d,securitySchemes:authDescriptor(scope),_meta:{...(d._meta??{}),securitySchemes:authDescriptor(scope)}});
 const legacyDescriptor=()=>withAuth({name:TOOL,title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}},SCOPE);
-const exactDescriptors=()=>DESCRIPTORS.filter((t:any)=>t.name!==TOOL).map((t:any)=>withAuth({name:t.name,title:t.title,description:t.title,inputSchema:t.inputSchema,annotations:t.annotations},'mcp.tools'));
+const exactDescriptors=()=>DESCRIPTORS.filter((t:any)=>t.name!==TOOL).map((t:any)=>withAuth({name:t.name,title:t.title,description:t.title,inputSchema:publicInputSchema(t.inputSchema),annotations:t.annotations},'mcp.tools'));
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export type CommanderMcpPrincipal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type Receipt={call_id:string;status:string;result:unknown};
 export type CommanderMcpQueue={deviceDeadline:(p:CommanderMcpPrincipal)=>Promise<number|null>;enqueueOnce:(p:CommanderMcpPrincipal,key:string,deadline:string)=>Promise<string|null>;result:(p:CommanderMcpPrincipal,id:string)=>Promise<Receipt|null>};
 type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools;stepUpAvailable?:(p:CommanderMcpPrincipal)=>Promise<boolean>};
-type Session={p:CommanderMcpPrincipal;server:McpServer|Server;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;seen:number};
+type Session={p:CommanderMcpPrincipal;server:McpServer|Server;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;aborters:Map<string,AbortController>;seen:number};
 const same=(a:CommanderMcpPrincipal,b:CommanderMcpPrincipal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.resource===b.resource&&a.grantId===b.grantId&&a.deviceId===b.deviceId&&a.scopes.length===b.scopes.length&&a.scopes.every((x,i)=>x===b.scopes[i]);
 const idKey=(id:unknown)=>typeof id==='string'&&id.length>0&&id.length<=128?'s:'+id:typeof id==='number'&&Number.isSafeInteger(id)?'n:'+id:null;
 function bounded<T>(p:Promise<T>,ms=4000):Promise<T>{return new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('deadline')),ms);p.then(v=>{clearTimeout(t);resolve(v)},e=>{clearTimeout(t);reject(e)})})}
@@ -57,9 +57,9 @@ export class PublicCommanderMcpTransport {
 private readonly sessions=new Map<string,Session>();private readonly pending=new Set<Session>();private readonly resource:string;private readonly metadata:string;private readonly hosts:Set<string>;private readonly origins:Set<string>;private readonly timer:ReturnType<typeof setInterval>;
 constructor(private readonly options:Options){this.resource=options.resource??RESOURCE;this.metadata=new URL('/.well-known/oauth-protected-resource',this.resource).href;this.hosts=new Set(options.allowedHosts??[new URL(this.resource).host,'commandermcp.centralldark.com']);this.origins=new Set(options.allowedOrigins??[new URL(this.resource).origin,'https://chatgpt.com']);this.timer=setInterval(()=>this.prune(),60000);this.timer.unref()}
 private async identity(token:string){if(!token||token.length>16384)return null;try{const p=await bounded(this.options.authenticate(token));return p&&UUID.test(p.ownerId)&&UUID.test(p.sessionId)&&UUID.test(p.deviceId)&&UUID.test(p.grantId)&&typeof p.clientId==='string'&&p.clientId&&p.resource===this.resource&&Array.isArray(p.scopes)&&p.scopes.length===1&&(p.scopes[0]===SCOPE||(!!this.options.exactTools&&p.scopes[0]==='mcp.tools'))&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt>Date.now()?{...p,scopes:[...p.scopes]}:null}catch{return null}}
-private release(s:Session){if(s.closed)return;s.closed=true;if(s.id&&this.sessions.get(s.id)===s)this.sessions.delete(s.id);this.pending.delete(s);void s.server.close().catch(()=>{})}
+private release(s:Session){if(s.closed)return;s.closed=true;for(const c of s.aborters.values())c.abort();if(s.id&&this.sessions.get(s.id)===s)this.sessions.delete(s.id);this.pending.delete(s);void s.server.close().catch(()=>{})}
 private prune(){for(const s of this.sessions.values())if(s.active.size===0&&Date.now()-s.seen>=300000)this.release(s)}
-async close(){clearInterval(this.timer);const all=[...this.sessions.values(),...this.pending];this.sessions.clear();this.pending.clear();await Promise.all(all.map(async s=>{s.closed=true;await s.server.close().catch(()=>{})}))}
+async close(){clearInterval(this.timer);const all=[...this.sessions.values(),...this.pending];this.sessions.clear();this.pending.clear();await Promise.all(all.map(async s=>{s.closed=true;for(const c of s.aborters.values())c.abort();await s.server.close().catch(()=>{})}))}
 private async createSession(p:CommanderMcpPrincipal){
  // Keep the published caps. Reclaim only an initialized, idle session of this exact grant
  // (owner/session/client/resource/device), oldest activity first. Pending initialization,
@@ -72,7 +72,7 @@ private async createSession(p:CommanderMcpPrincipal){
   this.release(oldest);count=counts();
  }
 const exact=p.scopes[0]==='mcp.tools';
-const server=this.options.exactTools? new Server({name:'CentralDark Desktop Commander',version:'1.0.0'},{capabilities:{tools:{}}}):new McpServer({name:'CentralDark Desktop Commander',version:'1.0.0'});const transport=new StreamableHTTPServerTransport({sessionIdGenerator:randomUUID,enableJsonResponse:true,onsessioninitialized:id=>{if(s.closed)return;s.id=id;this.pending.delete(s);this.sessions.set(id,s)},onsessionclosed:()=>this.release(s)});const s:Session={p,server,transport,closed:false,active:new Set(),seen:Date.now()};this.pending.add(s);
+const server=this.options.exactTools? new Server({name:'CentralDark Desktop Commander',version:'1.0.0'},{capabilities:{tools:{}}}):new McpServer({name:'CentralDark Desktop Commander',version:'1.0.0'});const transport=new StreamableHTTPServerTransport({sessionIdGenerator:randomUUID,enableJsonResponse:true,onsessioninitialized:id=>{if(s.closed)return;s.id=id;this.pending.delete(s);this.sessions.set(id,s)},onsessionclosed:()=>this.release(s)});const s:Session={p,server,transport,closed:false,active:new Set(),aborters:new Map(),seen:Date.now()};this.pending.add(s);
 const legacyCall=async(_args:unknown,extra:any)=>{
 const error=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});const id=idKey(extra.requestId),token=extra.authInfo?.token;if(!token||!id||!s.id||s.closed||extra.signal.aborted)return error('Sessão inválida.');
 const verify=async()=>{if(s.closed||extra.signal.aborted)return null;const a=await this.identity(token);return a&&same(s.p,a)&&!s.closed&&!extra.signal.aborted?a:null};
@@ -108,7 +108,10 @@ if(server instanceof Server){
   }
   // MCP protocol metadata is not tool arguments or authorization. The SDK validates its
   // envelope; only name/arguments reach the exact gate, with auth from verified transport context.
-  return await exactTools.call(token,s.p,s.id,id,request.params.name,request.params.arguments??{}) as CallToolResult;
+  const http=s.aborters.get(id);
+  if(!http||http.signal.aborted)return {isError:true,content:[{type:'text',text:'Solicitação cancelada.'}]};
+  const signal=AbortSignal.any([extra.signal,http.signal]);
+  return await exactTools.call(token,s.p,s.id,id,request.params.name,request.params.arguments??{},signal) as CallToolResult;
  });
 }else server.registerTool(TOOL,{title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:z.object({}).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:{securitySchemes:authDescriptor(SCOPE)}},legacyCall);
 ;try{await server.connect(transport);return s}catch{this.release(s);return null}}
@@ -123,5 +126,9 @@ let body:unknown;if(req.method==='POST'){if(!/^application\/json(?:\s*;|$)/i.tes
 let s=typeof raw==='string'&&UUID.test(raw)?this.sessions.get(raw):undefined;
 if(raw!==undefined&&(!s||s.closed||!same(s.p,p)))return fail(res,404,'session_not_found');
 let created=false;if(!s){if(req.method!=='POST'||!isInitializeRequest(body))return fail(res,400,'initialize_required');s=await this.createSession(p)??undefined;if(!s)return fail(res,429,'session_limit_reached');created=true}else if(isInitializeRequest(body))return fail(res,400,'already_initialized');
-if(s.active.size>=4)return fail(res,429,'request_limit_reached');const mid=body?idKey((body as Record<string,unknown>).id):null;if(mid&&s.active.has(mid))return fail(res,409,'request_already_running');const active=mid??randomUUID();s.active.add(active);s.seen=Date.now();const ar=req as IncomingMessage&{auth?:AuthInfo};ar.auth={token,clientId:p.clientId,resource:new URL(p.resource),scopes:p.scopes,expiresAt:Math.floor(p.expiresAt/1000)};
-try{await s.transport.handleRequest(ar,res,body)}catch{fail(res,500,'transport_error')}finally{s.active.delete(active);s.seen=Date.now();delete ar.auth;if(created&&!s.id)this.release(s)}}}
+if(s.active.size>=4)return fail(res,429,'request_limit_reached');const mid=body?idKey((body as Record<string,unknown>).id):null;if(mid&&s.active.has(mid))return fail(res,409,'request_already_running');const active=mid??randomUUID();s.active.add(active);const controller=new AbortController();if(mid)s.aborters.set(mid,controller);
+const disconnect=()=>{if(!res.writableFinished)controller.abort()};
+req.once('aborted',disconnect);res.once('close',disconnect);
+if(req.aborted||res.destroyed)controller.abort();
+s.seen=Date.now();const ar=req as IncomingMessage&{auth?:AuthInfo};ar.auth={token,clientId:p.clientId,resource:new URL(p.resource),scopes:p.scopes,expiresAt:Math.floor(p.expiresAt/1000)};
+try{await s.transport.handleRequest(ar,res,body)}catch{fail(res,500,'transport_error')}finally{req.removeListener('aborted',disconnect);res.removeListener('close',disconnect);if(mid)s.aborters.delete(mid);s.active.delete(active);s.seen=Date.now();delete ar.auth;if(created&&!s.id)this.release(s)}}}
