@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
@@ -9,6 +9,13 @@ const PROTOCOL = 'centraldark-device-v1';
 const CLIENT_ID = 'd8ba9ce9-38f1-4c0f-bd81-208fb15a52aa';
 const DEVICE_TTL_MS = 10 * 60 * 1000;
 const opaque = /^[A-Za-z0-9_-]{32,128}$/;
+const BRIDGE_CLIENT = 'centraldark.remote-bridge';
+const PAIR_TTL_MS = 2 * 60_000;
+const MAX_PENDING = 256;
+const digest = (value: string) => createHash('sha256').update(value).digest('hex');
+function equalSecretHash(a: string, b: string): boolean {
+    return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+}
 const uuid = /^[a-f0-9-]{36}$/i;
 
 type PendingDevice = {
@@ -23,6 +30,10 @@ type PendingDevice = {
     deviceId?: string;
     userId?: string;
     sessionId?: string;
+    authorizationCode?: string;
+    exchanging?: boolean;
+    pairSecretHash?: string;
+    pairNonce?: string;
 };
 
 type BackendOptions = {
@@ -114,6 +125,22 @@ export class RemoteHttpBackend {
         item.deviceId = deviceId;
     }
 
+    // Validate at the configured Supabase authority before trusting any claims.
+    private async verifiedIdentity(token: string): Promise<{ sub: string; session_id: string } | null> {
+        if (!this.publishableKey || token.length > 16384) return null;
+        const claims = tokenPayload(token);
+        if (!claims?.sub || !claims.session_id || !uuid.test(claims.sub) || !uuid.test(claims.session_id)) return null;
+        try {
+            const response = await this.fetchImpl(`${this.supabaseUrl}/auth/v1/user`, {
+                headers: { apikey: this.publishableKey, Authorization: `Bearer ${token}` },
+                redirect: 'error',
+            });
+            const user = await response.json().catch(() => null) as { id?: string } | null;
+            return response.ok && user?.id === claims.sub
+                ? { sub: claims.sub, session_id: claims.session_id } : null;
+        } catch { return null; }
+    }
+
     private async exchangeCode(item: PendingDevice, code: string, verifier: string): Promise<void> {
         const response = await this.fetchImpl(`${this.supabaseUrl}/auth/v1/oauth/token`, {
             method: 'POST',
@@ -125,8 +152,9 @@ export class RemoteHttpBackend {
         });
         const tokens = await response.json().catch(() => null) as { access_token?: string; refresh_token?: string } | null;
         if (!response.ok || !tokens?.access_token || !tokens.refresh_token) throw new Error('oauth_code_exchange_failed');
-        const payload = tokenPayload(tokens.access_token);
-        if (!payload?.sub || !payload.session_id || !uuid.test(payload.sub) || !uuid.test(payload.session_id)) throw new Error('oauth_session_claims_invalid');
+        const payload = await this.verifiedIdentity(tokens.access_token);
+        if (!payload) throw new Error('oauth_session_claims_invalid');
+        if (item.expiresAt <= this.now()) throw new Error('authorization_expired');
         item.accessToken = tokens.access_token;
         item.refreshToken = tokens.refresh_token;
         item.userId = payload.sub;
@@ -141,7 +169,54 @@ export class RemoteHttpBackend {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
             return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: true });
         }
+        // Same challenge contract as the installed native client. It grants
+        // no device access; the owner must separately consent to a scoped grant.
+        if (req.method === 'POST' && url.pathname === '/device/pair/start') {
+            if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
+            if (this.pending.size >= MAX_PENDING) return json(res, 429, { ok: false, error: 'pair_rate_limited' });
+            const body = await readBody(req);
+            if (body.executor !== 'remote-bridge' || body.surface !== 'tauri-windows-tray')
+                return json(res, 400, { ok: false, error: 'unsupported_surface' });
+            const id = randomUUID(), secret = randomBytes(32).toString('base64url');
+            const item: PendingDevice = {
+                deviceCode: id, userCode: makeUserCode(), codeChallenge: '',
+                deviceName: String(body.device_name || 'SEGREDO').slice(0, 160),
+                createdAt: this.now(), expiresAt: this.now() + PAIR_TTL_MS,
+                pairSecretHash: digest(secret), pairNonce: randomBytes(32).toString('base64url'),
+            };
+            this.pending.set(id, item);
+            return json(res, 201, { ok: true, pair_id: id, pair_secret: secret,
+                code: item.userCode, expires_at: new Date(item.expiresAt).toISOString() });
+        }
+        if (req.method === 'GET' && url.pathname === '/authorize' &&
+            req.headers['x-centraldark-pairing-route'] === 'mcp-v1') {
+            const id = url.searchParams.get('pair_id') || '';
+            const item = this.pending.get(id);
+            if (url.searchParams.get('client_id') !== BRIDGE_CLIENT || !item?.pairNonce)
+                return json(res, 400, { ok: false, error: 'invalid_pairing_challenge' });
+            const consent = new URL('/mcp-autorizar', this.publicOrigin);
+            consent.search = new URLSearchParams({ client_id: BRIDGE_CLIENT, pair_id: id,
+                pair_nonce: item.pairNonce, scope: 'mcp', auth_method: 'code' }).toString();
+            res.statusCode = 302;
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Location', consent.href);
+            res.end();
+            return;
+        }
+        if (req.method === 'POST' && url.pathname === '/device/pair/status') {
+            const body = await readBody(req);
+            const item = this.pending.get(String(body.id || ''));
+            if (!item?.pairSecretHash || typeof body.secret !== 'string' ||
+                !opaque.test(body.secret) || !equalSecretHash(item.pairSecretHash, digest(body.secret)))
+                return json(res, 403, { status: 'denied' });
+            return json(res, 200, { status: 'pending' });
+        }
+        // Scope parity: no approval or bearer token is minted by the challenge.
+        // The commercial scoped-device grant is a separate, still-required gate.
+        if (req.method === 'POST' && url.pathname === '/authorize')
+            return json(res, 503, { ok: false, error: 'scoped_device_grant_not_ready' });
         if (req.method === 'POST' && url.pathname === '/device/start') {
+            if (this.pending.size >= MAX_PENDING) return json(res, 429, { error: 'pair_rate_limited' });
             const body = await readBody(req);
             const challenge = String(body.code_challenge || '');
             if (!opaque.test(challenge) || body.code_challenge_method !== 'S256') return json(res, 400, { error: 'invalid_pkce' });
@@ -160,25 +235,39 @@ export class RemoteHttpBackend {
         if (req.method === 'GET' && url.pathname === '/oauth/callback') {
             const item = this.pending.get(url.searchParams.get('state') || '');
             const code = url.searchParams.get('code');
-            if (!item || !code || item.expiresAt <= this.now()) return json(res, 400, { error: 'authorization_expired' });
-            try { await this.exchangeCode(item, code, item.codeChallenge); return json(res, 200, { ok: true, device_id: item.deviceId }); }
-            catch (error) { return json(res, 400, { error: error instanceof Error ? error.message : 'oauth_callback_failed' }); }
+            if (!item || item.pairSecretHash || !code || item.expiresAt <= this.now()) return json(res, 400, { error: 'authorization_expired' });
+            // The callback only receives the authorization code. The original
+            // PKCE verifier remains with the device and arrives during polling.
+            if (item.authorizationCode || item.exchanging || item.accessToken)
+                return json(res, 409, { error: 'authorization_already_received' });
+            item.authorizationCode = code;
+            return json(res, 200, { ok: true, status: 'authorization_received' });
         }
         if (req.method === 'POST' && url.pathname === '/device/poll') {
             const body = await readBody(req);
             const item = this.pending.get(String(body.device_code || ''));
-            if (!item || item.expiresAt <= this.now()) return json(res, 400, { error: 'expired_token' });
+            if (!item || item.pairSecretHash || item.expiresAt <= this.now()) return json(res, 400, { error: 'expired_token' });
             if (typeof body.code_verifier !== 'string' || createHash('sha256').update(body.code_verifier).digest('base64url') !== item.codeChallenge) {
                 return json(res, 400, { error: 'invalid_grant' });
             }
-            if (!item.accessToken) return json(res, 400, { error: 'authorization_pending' });
-            this.pending.delete(item.deviceCode);
-            return json(res, 200, { access_token: item.accessToken, refresh_token: item.refreshToken, token_type: 'bearer', expires_in: Math.floor((item.expiresAt - this.now()) / 1000), device_id: item.deviceId });
+            if (!item.authorizationCode || item.exchanging) return json(res, 400, { error: 'authorization_pending' });
+            item.exchanging = true;
+            try {
+                await this.exchangeCode(item, item.authorizationCode, body.code_verifier);
+                if (item.expiresAt <= this.now()) {
+                    if (this.admin && item.deviceId && item.userId && item.sessionId)
+                        await this.admin.rpc('mcp_commander_revoke', { p_user: item.userId, p_session: item.sessionId, p_device: item.deviceId });
+                    return json(res, 400, { error: 'authorization_expired' });
+                }
+                return json(res, 200, { access_token: item.accessToken, refresh_token: item.refreshToken, token_type: 'bearer', expires_in: Math.floor((item.expiresAt - this.now()) / 1000), device_id: item.deviceId });
+            } catch {
+                return json(res, 400, { error: 'oauth_exchange_or_binding_failed' });
+            } finally { this.pending.delete(item.deviceCode); }
         }
         if (req.method === 'POST' && url.pathname === '/device/revoke') {
             const auth = String(req.headers.authorization || '');
             const token = /^Bearer\s+(.+)$/i.exec(auth)?.[1];
-            const payload = token ? tokenPayload(token) : null;
+            const payload = token ? await this.verifiedIdentity(token) : null;
             if (!this.admin || !payload?.sub || !payload.session_id || !token) return json(res, 401, { error: 'unauthorized' });
             const body = await readBody(req);
             const { data, error } = await this.admin.rpc('mcp_commander_revoke', { p_user: payload.sub, p_session: payload.session_id, p_device: body.device_id });

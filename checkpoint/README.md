@@ -149,3 +149,12 @@ O endpoint publico e a API comercial do fork. Esta arquitetura nao usa o MCP ger
 **Status:** `DOCUMENTACAO_ALVO_REGISTRADA`; `CHATGPT_E2E=NAO_COMPROVADO`; `RUNTIME=NAO_ALTERADO`; `FIXED_POINT=PENDENTE`.
 
 **#OBSERVACOES#:** owner `ServerVpss/CentralDarkDesktopCommanderMCP`; doc_ref `checkpoint/README.md`; escopo cliente MCP ChatGPT; base `c1443d2430987ac479a31ff731f2bc0e2992211d`; arquivos consultados: `src/index.ts`, `src/remote-http-backend.ts`, `centraldark/device-session.mjs`, `README.md`; efeito: registra arquitetura-alvo, reuso e lacunas sem alterar runtime; teste: leitura dos quatro arquivos e reconciliacao com C09/C10; recibo: PR comercial deste delta; proximo passo: provar C09 e depois uma chamada C10 real e somente leitura; `FIXED_POINT=PENDENTE`.
+
+### 2026-12-31 — C08 delta incremental de transporte e desafio nativo
+
+- Origem HTTPS oficial por Traefik EasyPanel, APP 1/1; discovery publico HTTP 200 com chave anon do aplicativo, sem chave service role. /pareamento e /mcp HTML 200 (nao significa protocolo MCP operacional).
+- Segredo Agente Remoto: motor local integrado 25 ferramentas. Clique real Vincular, erro mcp_pair_start HTTP_404, referencia CD-9011b391faa14cf4be1d2acfce8c2cdc.
+- Corrige PKCE: callback recebe codigo e somente poll que prova verifier troca tokens; verifica identidade na autoridade Supabase antes de confiar nos claims, nega replay e revogacao sem identidade valida.
+- Corresponde ao contrato Tauri oficial: /device/pair/start desafio verdadeiro, /authorize GET redirecionamento do host oficial, /device/pair/status segredo e expiração verificados. POST de concessao permanece explicitamente 503 scoped_device_grant_not_ready, nao emite token nem autoriza dispositivo.
+- Build integral na imagem exata, sem rede nem dados de producao: PASS; teste focal HTTP em fixture: PASS PKCE, identidade, replay, revogacao invalida, desafio, segredo, expiracao, redirecionamento e ausencia de concessao. Source SHA256 053fcc865f01270af45bc788f20399545a66ceecf4c6904bca1e2c0fda5f2158. Nenhum acesso remoto comprovado.
+- Proximo: usar RPCs existentes do Supabase para concessao restrita, isolamento de conta/dispositivo, heartbeat, fila e transporte MCP autenticado. Sem conceder JWT amplo, sem duplicar executor, sem usar MCP interno. C09/C10 e FIXED_POINT PENDENTES.

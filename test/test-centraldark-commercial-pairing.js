@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {RemoteHttpBackend} from '../dist/remote-http-backend.js';
+let exchange=0, validation=0, bind=0, allowIdentity=true, now=1000;
+const sub='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa', session='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb', device='cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const token='fake.'+Buffer.from(JSON.stringify({sub,session_id:session})).toString('base64url')+'.fake';
+const verifier='v'.repeat(43), challenge=createHash('sha256').update(verifier).digest('base64url');
+const f=async (url,opts)=>{if(url.endsWith('/oauth/token')) {exchange++;assert.equal(opts.body.get('code_verifier'),verifier);return Response.json({access_token:token,refresh_token:'fixture-refresh'})}if(url.endsWith('/auth/v1/user')){validation++;return Response.json({id:allowIdentity?sub:'other'},{status:allowIdentity?200:401})}throw Error('unexpected')};
+const backend=new RemoteHttpBackend({fetchImpl:f,now:()=>now,publishableKey:'test-only',serviceRoleKey:''});
+backend.admin={rpc:async(name,args)=>{if(name==='mcp_commander_bind'){bind++;return {data:args.p_device,error:null}}return {data:true,error:null}}};
+const server=backend.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));const base='http://127.0.0.1:'+server.address().port;
+const post=async(path,body,headers={})=>fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+const start=async()=>{const r=await post('/device/start',{code_challenge:challenge,code_challenge_method:'S256'});assert.equal(r.status,200);return (await r.json()).device_code};
+try{
+const id=await start();
+assert.equal((await post('/device/poll',{device_code:id,code_verifier:verifier})).status,400);
+assert.equal((await fetch(base+'/oauth/callback?state='+id+'&code=fixture-code')).status,200);
+assert.equal(exchange,0);
+assert.equal((await fetch(base+'/oauth/callback?state='+id+'&code=overwrite')).status,409);
+assert.equal((await post('/device/poll',{device_code:id,code_verifier:'wrong'})).status,400);
+assert.equal(exchange,0);
+assert.equal((await post('/device/poll',{device_code:id,code_verifier:verifier})).status,200);
+assert.equal(exchange,1);assert.equal(validation,1);assert.equal(bind,1);
+assert.equal((await post('/device/poll',{device_code:id,code_verifier:verifier})).status,400);
+allowIdentity=false;const id2=await start();await fetch(base+'/oauth/callback?state='+id2+'&code=fixture-code');assert.equal((await post('/device/poll',{device_code:id2,code_verifier:verifier})).status,400);assert.equal(bind,1);
+assert.equal((await post('/device/revoke',{device_id:device},{Authorization:'Bearer '+token})).status,401);
+const begin=await post('/device/pair/start',{device_name:'fixture',executor:'remote-bridge',surface:'tauri-windows-tray'});assert.equal(begin.status,201);
+const pair=await begin.json();assert.match(pair.code,/^[A-F0-9]{4}-[A-F0-9]{4}$/);
+assert.equal((await post('/device/pair/status',{id:pair.pair_id,secret:'wrong'})).status,403);
+assert.deepEqual(await (await post('/device/pair/status',{id:pair.pair_id,secret:pair.pair_secret})).json(),{status:'pending'});
+const auth=await fetch(base+'/authorize?client_id=centraldark.remote-bridge&pair_id='+pair.pair_id,{headers:{'x-centraldark-pairing-route':'mcp-v1'},redirect:'manual'});
+assert.equal(auth.status,302);const target=new URL(auth.headers.get('location'));assert.equal(target.origin,'https://mcp.centralldark.com');assert.equal(target.pathname,'/mcp-autorizar');assert.equal(target.searchParams.get('pair_id'),pair.pair_id);assert.ok(!target.href.includes(pair.pair_secret));assert.ok(!target.href.includes(pair.code));
+assert.equal((await post('/authorize',{})).status,503);
+assert.equal((await fetch(base+'/oauth/callback?state='+pair.pair_id+'&code=bad')).status,400);
+now+=121000;assert.equal((await post('/device/pair/status',{id:pair.pair_id,secret:pair.pair_secret})).status,403);
+console.log('PASS desafio nativo, segredo, redirecionamento, expiracao, concessao bloqueada');
+console.log('PASS C08 PKCE, autoridade, replay, revogacao invalida (fixture isolada)');
+}finally{server.close();}
