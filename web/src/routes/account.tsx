@@ -3,6 +3,7 @@
 // #OBSERVACOES# Commander Web, 2026-12-18: menu admin reuses user_roles and read-only provider bridge. DEV candidate; no new identity or deployment.
 // Reuse the existing account session, eye and visual tokens; no additional login or token store.
 import React from "react";
+import { CommanderOverview } from "@/components/commander-overview";
 import type { User } from "@supabase/supabase-js";
 import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun } from "lucide-react";
 import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
@@ -11,6 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 const ENDPOINT = "https://mcp.centralldark.com/api/mcp";
 const items = [
+  { id: "visao-geral", label: "Visão geral", icon: Activity },
   { id: "dispositivos", label: "Dispositivos", icon: Monitor },
   { id: "uso", label: "Uso", icon: BarChart3 },
   { id: "planos", label: "Planos e cobrança", icon: CreditCard },
@@ -20,6 +22,7 @@ const items = [
 type Section = typeof items[number]["id"] | "administracao";
 type Appearance = "dark" | "light";
 const sectionTitles: Record<Section, [string, string]> = {
+  "visao-geral": ["Visão geral", "O circuito do Commander, suas capacidades e os dispositivos da sua conta."],
   administracao: ["Administração", "Gerencie as capacidades e integrações do MCP CentralDark."],
   dispositivos: ["Dispositivos", "Gerencie os computadores que seus agentes de IA podem acessar pelo MCP CentralDark."],
   uso: ["Uso", "Acompanhe as chamadas de ferramentas da sua conta."],
@@ -29,7 +32,7 @@ const sectionTitles: Record<Section, [string, string]> = {
 };
 function currentSection(): Section {
   const value = window.location.hash.slice(1);
-  return value === "administracao" || items.some((item) => item.id === value) ? value as Section : "dispositivos";
+  return value === "administracao" || items.some((item) => item.id === value) ? value as Section : "visao-geral";
 }
 function readAppearance(): Appearance {
   try { return localStorage.getItem("centraldark.commander.account.appearance") === "light" ? "light" : "dark"; }
@@ -321,7 +324,7 @@ export default function Account() {
       <div className="cd-account-top"><span>Minha conta <span className="cd-account-sep">/</span> {title}</span><span className="cd-account-session"><ShieldCheck size={15}/> Conta autenticada</span></div>
       <div className="cd-account-content"><header className="cd-account-page-heading"><h1>{title}</h1><p>{description}</p></header>
         {error&&<p role="alert" className="text-destructive">{error}</p>}
-        {section==="dispositivos"&&<Devices key={user.id} user={user}/> }{section==="uso"&&<Usage/>}{section==="planos"&&<Billing/>}{section==="configuracoes"&&<Preferences user={user} appearance={appearance} setAppearance={setAppearance} onSignOut={()=>void signOut()} busy={busy}/>}
+        {section==="visao-geral"&&<CommanderOverview key={user.id} userId={user.id} accountGateway={accountGateway}/>}{section==="dispositivos"&&<Devices key={user.id} user={user}/> }{section==="uso"&&<Usage/>}{section==="planos"&&<Billing/>}{section==="configuracoes"&&<Preferences user={user} appearance={appearance} setAppearance={setAppearance} onSignOut={()=>void signOut()} busy={busy}/>}
         {section==="ajuda"&&<Help/>}
         {section === "administracao" && (isAdmin ? <Administration key={user.id} user={user}/> : <Card><h2>Acesso administrativo não confirmado</h2><p className="cd-account-muted">Somente contas autorizadas podem acessar esta área.</p></Card>)}
       </div>

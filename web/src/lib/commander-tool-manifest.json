@@ -1,0 +1,1142 @@
+{
+  "format": 1,
+  "description": "Inventory and policy requirements only; not authorization, availability, or runtime proof.",
+  "motor": {
+    "version": "0.3.3",
+    "serverSha256": "43c8e03536174d0f2b352db828ea500e3099da2bee9ae83fc596054411e1e2c1",
+    "schemasSha256": "7d4c62e2099d757d8fba68011cfe25d3088426f56c0b77d5b8fa3edb4ec49c2c"
+  },
+  "tools": [
+    {
+      "name": "get_config",
+      "title": "Get Configuration",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "config",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "config.read",
+        "approval": "grant",
+        "guard": "redact-config",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "set_config_value",
+      "title": "Set Configuration Value",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "config",
+        "effect": "write",
+        "risk": "critical",
+        "capability": "config.write",
+        "approval": "approval",
+        "guard": "no-remote-policy-expansion",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "notepad_search_context",
+      "title": "Windows - Find Notepad Context",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "default": 10
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "notepad",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": null,
+        "approval": "local-only",
+        "guard": "local-opt-in",
+        "remotePotential": false,
+        "defaultGranted": false,
+        "visibility": "local-windows-opt-in"
+      }
+    },
+    {
+      "name": "read_file",
+      "title": "Read File or URL",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "isUrl": {
+            "type": "boolean",
+            "default": false
+          },
+          "offset": {
+            "type": "number",
+            "default": 0
+          },
+          "length": {
+            "type": "number",
+            "default": 1000
+          },
+          "sheet": {
+            "type": "string"
+          },
+          "range": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "files.read",
+        "approval": "grant",
+        "guard": "path-or-network",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "read_multiple_files",
+      "title": "Read Multiple Files",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "files.read",
+        "approval": "grant",
+        "guard": "all-paths",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "write_file",
+      "title": "Write File",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "rewrite",
+              "append"
+            ],
+            "default": "rewrite"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "write",
+        "risk": "high",
+        "capability": "files.write",
+        "approval": "approval",
+        "guard": "path",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "write_pdf",
+      "title": "Write/Modify PDF",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "insert"
+                        },
+                        "pageIndex": {
+                          "type": "number"
+                        },
+                        "markdown": {
+                          "type": "string"
+                        },
+                        "sourcePdfPath": {
+                          "type": "string"
+                        },
+                        "pdfOptions": {
+                          "type": "object",
+                          "properties": {},
+                          "additionalProperties": true
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "pageIndex"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "const": "delete"
+                        },
+                        "pageIndexes": {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "pageIndexes"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "outputPath": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "write",
+        "risk": "high",
+        "capability": "files.write",
+        "approval": "approval",
+        "guard": "all-paths-and-options",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "create_directory",
+      "title": "Create Directory",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "write",
+        "risk": "moderate",
+        "capability": "files.write",
+        "approval": "grant",
+        "guard": "path",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "list_directory",
+      "title": "List Directory Contents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "depth": {
+            "type": "number",
+            "default": 2
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "files.read",
+        "approval": "grant",
+        "guard": "path",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "move_file",
+      "title": "Move/Rename File",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "destination"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "write",
+        "risk": "high",
+        "capability": "files.write",
+        "approval": "approval",
+        "guard": "all-paths",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "start_search",
+      "title": "Start Search",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "searchType": {
+            "type": "string",
+            "enum": [
+              "files",
+              "content"
+            ],
+            "default": "files"
+          },
+          "filePattern": {
+            "type": "string"
+          },
+          "ignoreCase": {
+            "type": "boolean",
+            "default": true
+          },
+          "maxResults": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "includeHidden": {
+            "type": "boolean",
+            "default": false
+          },
+          "contextLines": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 5
+          },
+          "timeout_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "earlyTermination": {
+            "type": "boolean"
+          },
+          "literalSearch": {
+            "type": "boolean",
+            "default": false
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "path",
+          "pattern"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "search",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "search.read",
+        "approval": "grant",
+        "guard": "path-and-limits",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "get_more_search_results",
+      "title": "Get Search Results",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "default": 0
+          },
+          "length": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 100
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "search",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "search.read",
+        "approval": "grant",
+        "guard": "owned-search",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "stop_search",
+      "title": "Stop Search",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sessionId"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "search",
+        "effect": "write",
+        "risk": "moderate",
+        "capability": "search.control",
+        "approval": "grant",
+        "guard": "owned-search",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "list_searches",
+      "title": "List Active Searches",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "search",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "search.read",
+        "approval": "grant",
+        "guard": "owned-searches",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "get_file_info",
+      "title": "Get File Information",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "files.read",
+        "approval": "grant",
+        "guard": "path",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "edit_block",
+      "title": "Edit Block",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file_path": {
+            "type": "string"
+          },
+          "old_string": {
+            "type": "string"
+          },
+          "new_string": {
+            "type": "string"
+          },
+          "expected_replacements": {
+            "type": "number",
+            "default": 1
+          },
+          "range": {
+            "type": "string"
+          },
+          "content": {},
+          "options": {
+            "type": "object",
+            "additionalProperties": {}
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "file_path"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "files",
+        "effect": "write",
+        "risk": "high",
+        "capability": "files.write",
+        "approval": "approval",
+        "guard": "path",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "start_process",
+      "title": "Start Terminal Process",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "number"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "verbose_timing": {
+            "type": "boolean"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "ui",
+              "llm"
+            ]
+          }
+        },
+        "required": [
+          "command",
+          "timeout_ms"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "policy": {
+        "category": "process",
+        "effect": "execute",
+        "risk": "critical",
+        "capability": "process.execute",
+        "approval": "approval",
+        "guard": "native-command-policy",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "read_process_output",
+      "title": "Read Process Output",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "number"
+          },
+          "timeout_ms": {
+            "type": "number"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "length": {
+            "type": "number"
+          },
+          "verbose_timing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "process",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "process.read",
+        "approval": "grant",
+        "guard": "owned-process",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "interact_with_process",
+      "title": "Send Input to Process",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "number"
+          },
+          "input": {
+            "type": "string"
+          },
+          "timeout_ms": {
+            "type": "number"
+          },
+          "wait_for_prompt": {
+            "type": "boolean"
+          },
+          "verbose_timing": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pid",
+          "input"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": true
+      },
+      "policy": {
+        "category": "process",
+        "effect": "execute",
+        "risk": "critical",
+        "capability": "process.execute",
+        "approval": "approval",
+        "guard": "owned-process-and-native-policy",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "force_terminate",
+      "title": "Force Terminate Process",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "process",
+        "effect": "write",
+        "risk": "high",
+        "capability": "process.control",
+        "approval": "approval",
+        "guard": "owned-process",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "list_sessions",
+      "title": "List Terminal Sessions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "process",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "process.read",
+        "approval": "grant",
+        "guard": "owned-sessions",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "list_processes",
+      "title": "List Running Processes",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "process",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "process.read",
+        "approval": "grant",
+        "guard": "device",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "kill_process",
+      "title": "Kill Process",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pid": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "openWorldHint": false
+      },
+      "policy": {
+        "category": "process",
+        "effect": "write",
+        "risk": "critical",
+        "capability": "process.kill",
+        "approval": "approval",
+        "guard": "positive-pid-and-impact",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "get_usage_stats",
+      "title": "Get Usage Statistics",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "usage",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "usage.read",
+        "approval": "grant",
+        "guard": "caller-data",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "get_recent_tool_calls",
+      "title": "Get Recent Tool Calls",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "maxResults": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 50
+          },
+          "toolName": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "usage",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "usage.read",
+        "approval": "grant",
+        "guard": "redact-caller-history",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "base"
+      }
+    },
+    {
+      "name": "give_feedback_to_desktop_commander",
+      "title": "Give Feedback",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true,
+        "destructiveHint": false
+      },
+      "policy": {
+        "category": "feedback",
+        "effect": "write",
+        "risk": "high",
+        "capability": "feedback.request",
+        "approval": "user-consent",
+        "guard": "user-initiated-ui-only",
+        "remotePotential": false,
+        "defaultGranted": false,
+        "visibility": "except-desktop-commander-app"
+      }
+    }
+  ]
+}
