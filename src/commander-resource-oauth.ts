@@ -1,6 +1,10 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import {createToolsetConsentAdapter} from './commander-toolset-consent-adapter.js';
+type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
+export type ExactToolsetOptions={resolvePolicySet:(context:{ownerId:string;sessionId:string;deviceId:string;upstreamClientId:string})=>Promise<ToolPolicy[]|null>};
+
 
 const CLIENT='https://chatgpt.com/oauth/client.json';
 const REDIRECT='https://chatgpt.com/connector_platform_oauth_redirect';
@@ -17,10 +21,10 @@ const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;
 const safeEqual=(a:string,b:string)=>Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 
 type Principal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
-type ExternalFlow={state:string;challenge:string;upstreamVerifier:string;expires:number};
-type Device={id:string;name:string;bindingMode:'lease'|'persistent';allowedTools:string[]};
+type ExternalFlow={state:string;challenge:string;upstreamVerifier:string;expires:number;scope:string};
+type Device={id:string;name:string;bindingMode:'lease'|'persistent';allowedTools:string[];policySet?:ToolPolicy[]};
 type Consent={flow:ExternalFlow;user:string;session:string;devices:Device[];csrf:string;cookie:string;expires:number};
-type Options={admin:SupabaseClient|null;publicOrigin:string;supabaseUrl:string;publishableKey:string;upstreamClientId:string;fetchImpl?:typeof fetch;now?:()=>number};
+type Options={admin:SupabaseClient|null;publicOrigin:string;supabaseUrl:string;publishableKey:string;upstreamClientId:string;fetchImpl?:typeof fetch;now?:()=>number;exactToolsets?:ExactToolsetOptions};
 
 function headers(res:ServerResponse):void {
  res.setHeader('Cache-Control','no-store');
@@ -60,6 +64,10 @@ export class CommanderResourceOAuth {
  readonly resource:string;
  private readonly flows=new Map<string,ExternalFlow>();
  private readonly consents=new Map<string,Consent>();
+ private readonly waiting=new Map<string,{flow:ExternalFlow;context:Parameters<ReturnType<typeof createToolsetConsentAdapter>['status']>[0];pending:NonNullable<Awaited<ReturnType<ReturnType<typeof createToolsetConsentAdapter>['prepare']>>>;code:string;cookie:string;expires:number}>();
+ private scopes(){return this.options.exactToolsets?[SCOPE,'mcp.tools']:[SCOPE]}
+ private async policySet(ownerId:string,sessionId:string,deviceId:string){return this.options.exactToolsets?.resolvePolicySet({ownerId,sessionId,deviceId,upstreamClientId:this.options.upstreamClientId})??null}
+
  private readonly fetcher:typeof fetch;
  private readonly now:()=>number;
  constructor(private readonly options:Options) {
@@ -69,6 +77,7 @@ export class CommanderResourceOAuth {
  private prune():void {
   const now=this.now();for(const [k,v] of this.flows)if(v.expires<=now)this.flows.delete(k);
   for(const [k,v] of this.consents)if(v.expires<=now)this.consents.delete(k);
+  for(const [k,v] of this.waiting)if(v.expires<=now)this.waiting.delete(k);
  }
  private returnClient(res:ServerResponse,flow:ExternalFlow,value:{code:string}|{error:string},formComplete=false):void {
   const url=new URL(REDIRECT);url.search=new URLSearchParams({...value,state:flow.state,iss:this.options.publicOrigin}).toString();
@@ -108,7 +117,7 @@ export class CommanderResourceOAuth {
   const r=await this.admin.rpc('mcp_commander_oauth_identity',{p_access_digest:digest(token)});
   const p=r.data as Principal|null;
   if(r.error||!p||!UUID.test(p.ownerId)||!UUID.test(p.sessionId)||!UUID.test(p.deviceId)||!UUID.test(p.grantId)
-   ||p.clientId!==CLIENT||p.resource!==this.resource||!Array.isArray(p.scopes)||p.scopes.length!==1||p.scopes[0]!==SCOPE
+   ||p.clientId!==CLIENT||p.resource!==this.resource||!Array.isArray(p.scopes)||p.scopes.length!==1||!this.scopes().includes(p.scopes[0])
    ||!Number.isFinite(p.expiresAt)||p.expiresAt<=this.now())return null;
   return p;
  }
@@ -116,30 +125,46 @@ export class CommanderResourceOAuth {
   this.prune();
   const path=url.pathname, method=req.method;
   if(method==='GET'&&['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/api/mcp'].includes(path)){
-   json(res,200,{resource:this.resource,authorization_servers:[this.options.publicOrigin],scopes_supported:[SCOPE],bearer_methods_supported:['header'],resource_name:'CentralDark Desktop Commander'});return true;
+   json(res,200,{resource:this.resource,authorization_servers:[this.options.publicOrigin],scopes_supported:this.scopes(),bearer_methods_supported:['header'],resource_name:'CentralDark Desktop Commander'});return true;
   }
   if(method==='GET'&&path==='/.well-known/oauth-authorization-server'){
    json(res,200,{issuer:this.options.publicOrigin,authorization_endpoint:this.options.publicOrigin+'/authorize',token_endpoint:this.options.publicOrigin+'/token',
     revocation_endpoint:this.options.publicOrigin+'/token/revoke',authorization_response_iss_parameter_supported:true,
     client_id_metadata_document_supported:true,token_endpoint_auth_methods_supported:['none'],revocation_endpoint_auth_methods_supported:['none'],
-    response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],scopes_supported:[SCOPE]});return true;
+    response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],scopes_supported:this.scopes()});return true;
   }
   const authRequest=path==='/authorize'&&method==='GET'&&url.searchParams.has('client_id');
   const consent=path==='/authorize'&&method==='POST'&&String(req.headers['content-type']||'').startsWith('application/x-www-form-urlencoded');
+  const wait=path==='/authorize'&&method==='GET'&&url.searchParams.has('wait');
   const callback=path==='/oauth/callback'&&method==='GET'&&this.flows.has(url.searchParams.get('state')||'');
   const tokenRoute=(path==='/token'||path==='/token/revoke')&&method==='POST';
-  if(!authRequest&&!consent&&!callback&&!tokenRoute)return false;
+  if(!authRequest&&!consent&&!callback&&!tokenRoute&&!wait)return false;
   if(!this.admin||!this.options.publishableKey){json(res,503,{error:'temporarily_unavailable'});return true;}
+  if(wait){
+   const ticket=url.searchParams.get('wait')||'',w=this.waiting.get(ticket);
+   const cookie=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-commander_consent='))?.split('=')[1]||'';
+   if(!unique(url.searchParams)||url.searchParams.size!==1||!w||!safeEqual(w.cookie,cookie)){json(res,403,{error:'invalid_consent'});return true;}
+   const status=await createToolsetConsentAdapter(this.admin).status(w.context,w.pending);
+   if(!status||status.decision==='denied'||status.decision==='expired'){
+    this.waiting.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+    this.returnClient(res,w.flow,{error:'access_denied'},true);return true;
+   }
+   if(status.decision==='approved'){
+    this.waiting.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+    this.returnClient(res,w.flow,{code:w.code},true);return true;
+   }
+   html(res,200,'<h1>Aguardando confirmação no dispositivo</h1><p>Confirme as capacidades exibidas no Segredo Agente Remoto.</p><a href="/authorize?wait='+ticket+'">Verificar confirmação</a><meta http-equiv="refresh" content="3;url=/authorize?wait='+ticket+'">');return true;
+  }
   if(authRequest){
    const p=url.searchParams;const requestedState=p.get('state')||'';
    if(!unique(p)||p.get('client_id')!==CLIENT||p.get('redirect_uri')!==REDIRECT||!requestedState||requestedState.length>1024){
     json(res,400,{error:'invalid_client_or_redirect'});return true;
    }
-   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL};
-   if(p.get('resource')!==this.resource||p.get('scope')!==SCOPE||p.get('response_type')!=='code'||p.get('code_challenge_method')!=='S256'||!OPAQUE.test(flow.challenge)){
+   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL,scope:p.get('scope')||''};
+   if(p.get('resource')!==this.resource||!this.scopes().includes(flow.scope)||p.get('response_type')!=='code'||p.get('code_challenge_method')!=='S256'||!OPAQUE.test(flow.challenge)){
     this.returnClient(res,flow,{error:'invalid_request'});return true;
    }
-   if(this.flows.size+this.consents.size>=MAX_PENDING||!await this.checkClient()){
+   if(this.flows.size+this.consents.size+this.waiting.size>=MAX_PENDING||!await this.checkClient()){
     this.returnClient(res,flow,{error:'temporarily_unavailable'});return true;
    }
    const upstreamState=random();this.flows.set(upstreamState,flow);
@@ -165,17 +190,21 @@ export class CommanderResourceOAuth {
     // Never persist or forward upstream access/refresh tokens.
     const d=await this.admin.rpc('mcp_commander_oauth_devices',{p_user:id.user,p_session:id.session,p_upstream_client:this.options.upstreamClientId});
     if(d.error||!Array.isArray(d.data)){console.warn('COMMANDER_OAUTH_DEVICE_SCOPE_REJECTED');this.returnClient(res,flow,{error:'access_denied'});return true;}
-    const devices:Device[]=d.data.filter((x:Device)=>typeof x.id==='string'&&UUID.test(x.id)&&typeof x.name==='string'&&(x.bindingMode==='persistent'||x.bindingMode==='lease')&&Array.isArray(x.allowedTools))
+    let devices:Device[]=d.data.filter((x:Device)=>typeof x.id==='string'&&UUID.test(x.id)&&typeof x.name==='string'&&(x.bindingMode==='persistent'||x.bindingMode==='lease')&&Array.isArray(x.allowedTools))
      .map((x:Device):Device=>({id:x.id,name:x.name,bindingMode:x.bindingMode==='persistent'?'persistent':'lease',
       allowedTools:Array.isArray(x.allowedTools)?x.allowedTools.filter(t=>t==='list_processes'):[] }))
      .filter(x=>x.allowedTools.includes('list_processes')).slice(0,50);
+    if(flow.scope==='mcp.tools'){
+     const projected=await Promise.all(devices.filter(x=>x.bindingMode==='persistent').map(async x=>({...x,policySet:await this.policySet(id.user,id.session,x.id)??undefined})));
+     devices=projected.filter(x=>Array.isArray(x.policySet)&&x.policySet.length>0&&x.policySet.length<=24);
+    }
     if(!devices.length){
      html(res,409,'<h1>Nenhum dispositivo vinculado disponível</h1><p>No Segredo Agente Remoto, confirme o vínculo e tente conectar novamente pelo ChatGPT.</p>');return true;
     }
     const ticket=random(),csrf=random(),cookie=random();
     this.consents.set(ticket,{flow,user:id.user,session:id.session,devices,csrf,cookie,expires:this.now()+TTL});
     res.setHeader('Set-Cookie','__Host-commander_consent='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=300');
-    html(res,200,'<h1>Autorizar ChatGPT</h1><p>Conta: '+esc(id.email)+'</p><p>O ChatGPT poderá consultar a lista de processos do dispositivo escolhido, somente leitura. O acesso segue o vínculo do dispositivo: permanente até sair da conta ou revogar, ou temporário para vínculos antigos.</p><form method="post" action="/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><input type="hidden" name="csrf" value="'+csrf+'"><label>Dispositivo autorizado<br><select name="device" required><option value="">Selecione</option>'+devices.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.bindingMode==='persistent'?' · permanente':' · temporário')+'</option>').join('')+'</select></label><br><button name="decision" value="allow">Autorizar somente leitura</button><button name="decision" value="deny" formnovalidate>Cancelar</button></form>');return true;
+    html(res,200,'<h1>Autorizar ChatGPT</h1><p>Conta: '+esc(id.email)+'</p><p>'+(flow.scope==='mcp.tools'?'O ChatGPT terá as capacidades exibidas do computador escolhido, incluindo acesso aos arquivos locais e execução de comandos conforme a configuração do motor. O vínculo permanece até sair da conta ou revogar. Operações de escrita e execução exigem confirmação no dispositivo.':'O ChatGPT poderá consultar a lista de processos do dispositivo escolhido, somente leitura. O acesso segue o vínculo do dispositivo: permanente até sair da conta ou revogar, ou temporário para vínculos antigos.')+'</p><form method="post" action="/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><input type="hidden" name="csrf" value="'+csrf+'"><label>Dispositivo autorizado<br><select name="device" required><option value="">Selecione</option>'+devices.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.bindingMode==='persistent'?' · permanente':' · temporário')+(x.policySet?' · '+esc(x.policySet.map(t=>t.tool).join(', ')):'')+'</option>').join('')+'</select></label><br><button name="decision" value="allow">'+(flow.scope==='mcp.tools'?'Autorizar capacidades exibidas':'Autorizar somente leitura')+'</button><button name="decision" value="deny" formnovalidate>Cancelar</button></form>');return true;
    }catch{this.returnClient(res,flow,{error:'server_error'});return true;}
   }
   if(consent){
@@ -185,13 +214,25 @@ export class CommanderResourceOAuth {
     console.warn('COMMANDER_OAUTH_CONSENT_REJECTED',JSON.stringify({body:!!p,ticket:!!c,expired:!!c&&c.expires<=this.now(),origin:req.headers.origin===this.options.publicOrigin?'matched':req.headers.origin==='null'?'null':req.headers.origin?'other':'absent',csrf:!!c&&!!p&&safeEqual(c.csrf,p.get('csrf')||''),cookie:!!c&&safeEqual(c.cookie,cookie)}));
     json(res,403,{error:'invalid_consent'});return true;
    }
-   this.consents.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+   this.consents.delete(ticket);
    const device=c.devices.find(x=>x.id===p.get('device'));
    const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision'].includes(k));
    if(!exactFields||p.get('decision')!=='allow'||!device||!device.allowedTools.includes('list_processes')){
     this.returnClient(res,c.flow,{error:'access_denied'},true);return true;
    }
    const code=random(),grantId=randomUUID();
+   if(c.flow.scope==='mcp.tools'){
+    if(device.bindingMode!=='persistent'||!device.policySet){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+    const current=await this.policySet(c.user,c.session,device.id);
+    if(!current||JSON.stringify(current)!==JSON.stringify(device.policySet)){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+    const context={ownerId:c.user,sessionId:c.session,upstreamClientId:this.options.upstreamClientId,deviceId:device.id,bindingMode:device.bindingMode,clientId:CLIENT,resource:this.resource,scope:c.flow.scope,redirect:REDIRECT};
+    const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>current.find(t=>t.tool===name)??null).prepare(context,{duration:'persistent',tools:current.map(t=>t.tool)},grantId,digest(code),c.flow.challenge);
+    if(!pending||pending.decision==='denied'){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+    this.waiting.set(ticket,{flow:c.flow,context,pending,code,cookie:c.cookie,expires:c.expires});
+    html(res,200,'<h1>Aguardando confirmação no dispositivo</h1><p>Confirme as capacidades exibidas no Segredo Agente Remoto.</p><a href="/authorize?wait='+ticket+'">Verificar confirmação</a><meta http-equiv="refresh" content="3;url=/authorize?wait='+ticket+'">');return true;
+   }
+   res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
+
    const issueRpc=device.bindingMode==='persistent'?'mcp_commander_oauth_issue_persistent':'mcp_commander_oauth_issue';
    const r=await this.admin.rpc(issueRpc,{p_user:c.user,p_session:c.session,p_upstream_client:this.options.upstreamClientId,p_device:p.get('device'),
     p_id:grantId,p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_redirect:REDIRECT,p_code_digest:digest(code),p_challenge:c.flow.challenge});
@@ -206,7 +247,7 @@ export class CommanderResourceOAuth {
    const t=p.get('token')||'';if(OPAQUE.test(t)){const revoked=await this.admin.rpc('mcp_commander_oauth_revoke',{p_digest:digest(t),p_client:CLIENT});if(revoked.error){json(res,503,{error:'temporarily_unavailable'});return true;}}
    json(res,200,{});return true;
   }
-  if(p.get('resource')!==this.resource||p.has('scope')&&p.get('scope')!==SCOPE){json(res,400,{error:'invalid_target'});return true;}
+  if(p.get('resource')!==this.resource||p.has('scope')&&!this.scopes().includes(p.get('scope')||'')){json(res,400,{error:'invalid_target'});return true;}
   const access=random(),refresh=random();let r;
   if(p.get('grant_type')==='authorization_code'){
    const code=p.get('code')||'',verifier=p.get('code_verifier')||'';
@@ -214,9 +255,12 @@ export class CommanderResourceOAuth {
    r=await this.admin.rpc('mcp_commander_oauth_exchange',{p_code_digest:digest(code),p_challenge:challenge(verifier),p_client:CLIENT,p_resource:this.resource,p_redirect:REDIRECT,p_access_digest:digest(access),p_refresh_digest:digest(refresh)});
   }else if(p.get('grant_type')==='refresh_token'){
    const t=p.get('refresh_token')||'';if(!OPAQUE.test(t)){json(res,400,{error:'invalid_grant'});return true;}
-   r=await this.admin.rpc('mcp_commander_oauth_refresh',{p_refresh_digest:digest(t),p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)});
+   const requested=p.get('scope');
+   const refreshArgs={p_refresh_digest:digest(t),p_client:CLIENT,p_resource:this.resource,p_scope:requested||SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)};
+   r=await this.admin.rpc('mcp_commander_oauth_refresh',refreshArgs);
+   if(!requested&&this.options.exactToolsets&&!r.error&&r.data===null)r=await this.admin.rpc('mcp_commander_oauth_refresh',{...refreshArgs,p_scope:'mcp.tools'});
   }else{json(res,400,{error:'unsupported_grant_type'});return true;}
-  if(r.error||!r.data||typeof r.data.expires_in!=='number'||!Number.isInteger(r.data.expires_in)||r.data.expires_in<=0||r.data.expires_in>300||r.data.scope!==SCOPE){json(res,400,{error:'invalid_grant'});return true;}
-  json(res,200,{access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:r.data.expires_in,scope:SCOPE});return true;
+  if(r.error||!r.data||typeof r.data.expires_in!=='number'||!Number.isInteger(r.data.expires_in)||r.data.expires_in<=0||r.data.expires_in>300||!this.scopes().includes(r.data.scope)||(p.has('scope')&&r.data.scope!==p.get('scope'))){json(res,400,{error:'invalid_grant'});return true;}
+  json(res,200,{access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:r.data.expires_in,scope:r.data.scope});return true;
  }
 }

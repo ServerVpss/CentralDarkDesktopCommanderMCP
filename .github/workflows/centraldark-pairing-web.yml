@@ -25,9 +25,6 @@ jobs:
     runs-on: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@{0}', github.ref))) && 'micro' || 'ubuntu-latest' }}
     env:
       CENTRALDARK_TRUSTED_RUN: ${{ vars.CENTRALDARK_CONTABO_ENABLED == 'true' && github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.contabo == true && github.actor == 'segredounlock' && github.triggering_actor == 'segredounlock' && startsWith(github.ref, 'refs/heads/') && github.workflow_ref == format('ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/centraldark-pairing-web.yml@{0}', github.ref))) }}
-    defaults:
-      run:
-        working-directory: web
     steps:
       - name: Validate trusted Contabo runner before checkout
         if: env.CENTRALDARK_TRUSTED_RUN == 'true'
@@ -43,13 +40,51 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Prepare isolated verified web build
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          if [[ "$CENTRALDARK_TRUSTED_RUN" != true ]]; then
+            echo "CENTRALDARK_WEB_BUILD_DIR=$GITHUB_WORKSPACE/web" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          test "$RUNNER_NAME" = centraldark-runner-contabo-1
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(id -u)" = 1001
+          test ! -S /var/run/docker.sock
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]]
+          root="$HOME/_centraldark-builds"
+          if [[ ! -e "$root" ]]; then mkdir -m 0700 "$root"; fi
+          test ! -L "$root"
+          test -d "$root"
+          test "$(stat -c '%u:%a' "$root")" = "1001:700"
+          test "$(realpath "$root")" = "$root"
+          mount_options="$(findmnt -T "$root" -n -o OPTIONS)"
+          test -n "$mount_options"
+          [[ "$mount_options" != *noexec* ]]
+          tree="$(git ls-tree -r "$GITHUB_SHA" web)"
+          test -n "$tree"
+          [[ -z "$(awk '$1=="120000" {print $4}' <<< "$tree")" ]]
+          stage="$(mktemp -d "$root/cd-web-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-XXXXXX")"
+          echo "CENTRALDARK_WEB_STAGE=$stage" >> "$GITHUB_ENV"
+          echo "CENTRALDARK_WEB_BUILD_DIR=$stage/web" >> "$GITHUB_ENV"
+          git archive "$GITHUB_SHA" web | tar -xf - -C "$stage"
+          test -f "$stage/web/package.json"
+          test -d "$stage/web/src"
+          echo CENTRALDARK_TRUSTED_BUILD_STAGE=PASS
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: npm install --no-audit --no-fund
+        working-directory: ${{ env.CENTRALDARK_WEB_BUILD_DIR }}
       - run: npm test
+        working-directory: ${{ env.CENTRALDARK_WEB_BUILD_DIR }}
       - run: npm run typecheck
+        working-directory: ${{ env.CENTRALDARK_WEB_BUILD_DIR }}
       - name: Build React with CentralDark public configuration
+        working-directory: ${{ env.CENTRALDARK_WEB_BUILD_DIR }}
         env:
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
@@ -61,6 +96,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: centraldark-pairing-web-dist
-          path: web/dist/
+          path: ${{ env.CENTRALDARK_WEB_BUILD_DIR }}/dist/
           if-no-files-found: error
           retention-days: 7
+
+      - name: Clean up exact trusted staging directory
+        if: always() && env.CENTRALDARK_TRUSTED_RUN == 'true' && env.CENTRALDARK_WEB_STAGE != ''
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          root="$HOME/_centraldark-builds"
+          stage="$CENTRALDARK_WEB_STAGE"
+          test ! -L "$stage"
+          test -d "$stage"
+          test "$(realpath "$stage")" = "$stage"
+          test "$(dirname "$stage")" = "$root"
+          [[ "$(basename "$stage")" =~ ^cd-web-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-[A-Za-z0-9]{6}$ ]]
+          test "$(stat -c '%u:%a' "$stage")" = "1001:700"
+          rm -rf -- "$stage"

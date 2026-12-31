@@ -2,7 +2,11 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { CommanderResourceOAuth } from './commander-resource-oauth.js';
+import { CommanderResourceOAuth, type ExactToolsetOptions } from './commander-resource-oauth.js';
+import {CommanderExactPublicTools} from './commander-exact-public-tools.js';
+import {createSupabaseExactToolAdapter} from './commander-supabase-exact-tool-adapter.js';
+import {createNativeReadiness} from "./commander-native-readiness.js";
+import {handleNativeToolRoutes} from "./commander-native-tool-routes.js";
 import { PublicCommanderMcpTransport, createSupabaseCommanderMcpQueue } from './mcp-public-transport.js';
 
 const PUBLIC_ORIGIN = 'https://mcp.centralldark.com';
@@ -40,6 +44,9 @@ type BackendOptions = {
     publishableKey?: string;
     serviceRoleKey?: string;
     clientId?: string;
+    exactToolsets?: ExactToolsetOptions;
+    exactReadiness?: Parameters<typeof createSupabaseExactToolAdapter>[1];
+    nativeMotorManifestSha256?:string;
 };
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -88,6 +95,7 @@ export class RemoteHttpBackend {
     private readonly admin: SupabaseClient | null;
     private readonly resourceOAuth: CommanderResourceOAuth;
     private readonly publicMcp: PublicCommanderMcpTransport | null;
+    private readonly exactNativeEnabled:boolean;
 
     constructor(options: BackendOptions = {}) {
         this.fetchImpl = options.fetchImpl ?? fetch;
@@ -101,11 +109,19 @@ export class RemoteHttpBackend {
         this.admin = this.serviceRoleKey ? createClient(this.supabaseUrl, this.serviceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false },
         }) : null;
-        this.resourceOAuth = new CommanderResourceOAuth({ admin: this.admin, publicOrigin: this.publicOrigin,
+        const releasePin=options.nativeMotorManifestSha256??process.env.CENTRALDARK_NATIVE_MOTOR_MANIFEST_SHA256;
+        const pinnedNative=this.admin&&releasePin?createNativeReadiness(this.admin,releasePin,this.now):undefined;
+        const explicit=!!options.exactReadiness&&!!options.exactToolsets;
+        const exactToolsets=explicit?options.exactToolsets:pinnedNative?.exactToolsets;
+        const exactReadiness=explicit?options.exactReadiness:pinnedNative?.exactReadiness;
+        const exactEnabled=!!this.admin&&!!exactReadiness&&!!exactToolsets;
+        this.exactNativeEnabled=exactEnabled;
+        this.resourceOAuth = new CommanderResourceOAuth({ admin: this.admin, publicOrigin: this.publicOrigin, exactToolsets:exactEnabled?exactToolsets:undefined,
             supabaseUrl: this.supabaseUrl, publishableKey: this.publishableKey, upstreamClientId: this.clientId, fetchImpl: this.fetchImpl, now: this.now });
         this.publicMcp = this.admin && this.publishableKey ? new PublicCommanderMcpTransport({
             authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin),
             resource: this.resourceOAuth.resource,
+            exactTools: exactEnabled ? new CommanderExactPublicTools({authenticate:token=>this.resourceOAuth.authenticate(token),...createSupabaseExactToolAdapter(this.admin,exactReadiness)}) : undefined,
         }) : null;
     }
 
@@ -169,6 +185,7 @@ export class RemoteHttpBackend {
     private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         this.prune();
         const url = new URL(req.url || '/', this.publicOrigin);
+        if (await handleNativeToolRoutes(req,res,url,this.admin,this.exactNativeEnabled)) return;
         if (await this.resourceOAuth.handle(req, res, url)) return;
         if (url.pathname === '/api/mcp') {
             if (!this.publicMcp) return json(res, 503, { error: 'temporarily_unavailable' });
@@ -399,7 +416,7 @@ export class RemoteHttpBackend {
                 caps.tools_list_verified===true && caps.queue_consumer_ready===true &&
                 caps.granted_tool==='list_processes';
             const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:ready,p_capabilities:caps});
-            return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,owner_binding:'matched',queue_ready:ready,execution_ready:false});
+            return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,native_session_id:identity.session_id,owner_binding:'matched',queue_ready:ready,execution_ready:false});
         }
         if (req.method === 'POST' && url.pathname === '/authorize')
             return json(res, 503, { ok: false, error: 'scoped_device_grant_not_ready' });

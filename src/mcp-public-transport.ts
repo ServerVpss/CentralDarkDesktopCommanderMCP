@@ -1,6 +1,9 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {CommanderExactPublicTools} from './commander-exact-public-tools.js';
+import {Server} from '@modelcontextprotocol/sdk/server/index.js';
+import {ListToolsRequestSchema,CallToolRequestSchema,type ListToolsResult,type CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
 import {StreamableHTTPServerTransport} from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type {AuthInfo} from '@modelcontextprotocol/sdk/server/auth/types.js';
@@ -11,9 +14,9 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export type CommanderMcpPrincipal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type Receipt={call_id:string;status:string;result:unknown};
 export type CommanderMcpQueue={deviceDeadline:(p:CommanderMcpPrincipal)=>Promise<number|null>;enqueueOnce:(p:CommanderMcpPrincipal,key:string,deadline:string)=>Promise<string|null>;result:(p:CommanderMcpPrincipal,id:string)=>Promise<Receipt|null>};
-type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[]};
-type Session={p:CommanderMcpPrincipal;server:McpServer;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;seen:number};
-const same=(a:CommanderMcpPrincipal,b:CommanderMcpPrincipal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.resource===b.resource&&a.grantId===b.grantId&&a.deviceId===b.deviceId;
+type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools};
+type Session={p:CommanderMcpPrincipal;server:McpServer|Server;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;seen:number};
+const same=(a:CommanderMcpPrincipal,b:CommanderMcpPrincipal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.resource===b.resource&&a.grantId===b.grantId&&a.deviceId===b.deviceId&&a.scopes.length===b.scopes.length&&a.scopes.every((x,i)=>x===b.scopes[i]);
 const idKey=(id:unknown)=>typeof id==='string'&&id.length>0&&id.length<=128?'s:'+id:typeof id==='number'&&Number.isSafeInteger(id)?'n:'+id:null;
 function bounded<T>(p:Promise<T>,ms=4000):Promise<T>{return new Promise((resolve,reject)=>{const t=setTimeout(()=>reject(Error('deadline')),ms);p.then(v=>{clearTimeout(t);resolve(v)},e=>{clearTimeout(t);reject(e)})})}
 function fail(res:ServerResponse,status:number,message:string){if(res.headersSent||res.destroyed)return;res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({jsonrpc:'2.0',id:null,error:{code:-32000,message}}))}
@@ -22,7 +25,7 @@ export function createSupabaseCommanderMcpQueue(admin:SupabaseClient):CommanderM
 async deviceDeadline(p){const{data,error}=await admin.from('mcp_devices').select('id,grant_expires_at,binding_mode,last_seen,allowed_tools').eq('id',p.deviceId).eq('user_id',p.ownerId).eq('status','online').is('revoked_at',null).maybeSingle();if(error||!data||data.id!==p.deviceId||!Array.isArray(data.allowed_tools)||!data.allowed_tools.includes(TOOL))return null;const e=Date.parse(data.grant_expires_at),l=Date.parse(data.last_seen);const now=Date.now();if(!Number.isFinite(l)||l>now||l<=now-900000)return null;if(data.binding_mode==='persistent'&&data.grant_expires_at===null)return now+20000;return data.binding_mode==='lease'&&Number.isFinite(e)&&e>now?e:null},
 async enqueueOnce(p,key,deadline){const{data,error}=await admin.rpc('mcp_commander_enqueue_once',{p_user:p.ownerId,p_session:p.sessionId,p_device:p.deviceId,p_tool:TOOL,p_args:{},p_key:key,p_timeout:deadline});return !error&&typeof data==='string'&&UUID.test(data)?data:null},
 async result(p,id){const{data,error}=await admin.rpc('mcp_commander_result',{p_user:p.ownerId,p_session:p.sessionId,p_call:id});return !error&&data&&data.call_id===id&&typeof data.status==='string'?{call_id:data.call_id,status:data.status,result:data.result}:null}}}
-function projectProcesses(raw:unknown):{processes:Array<{pid:number;name:string;cpu:string;memory:string}>;omitted:number}|null{
+export function projectProcesses(raw:unknown):{processes:Array<{pid:number;name:string;cpu:string;memory:string}>;omitted:number}|null{
  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
  const r=raw as {isError?:unknown;content?:unknown};
  if(r.isError===true||!Array.isArray(r.content)||r.content.length!==1)return null;
@@ -47,7 +50,7 @@ function projectProcesses(raw:unknown):{processes:Array<{pid:number;name:string;
 export class PublicCommanderMcpTransport {
 private readonly sessions=new Map<string,Session>();private readonly pending=new Set<Session>();private readonly resource:string;private readonly metadata:string;private readonly hosts:Set<string>;private readonly origins:Set<string>;private readonly timer:ReturnType<typeof setInterval>;
 constructor(private readonly options:Options){this.resource=options.resource??RESOURCE;this.metadata=new URL('/.well-known/oauth-protected-resource',this.resource).href;this.hosts=new Set(options.allowedHosts??[new URL(this.resource).host,'commandermcp.centralldark.com']);this.origins=new Set(options.allowedOrigins??[new URL(this.resource).origin,'https://chatgpt.com']);this.timer=setInterval(()=>this.prune(),60000);this.timer.unref()}
-private async identity(token:string){if(!token||token.length>16384)return null;try{const p=await bounded(this.options.authenticate(token));return p&&UUID.test(p.ownerId)&&UUID.test(p.sessionId)&&UUID.test(p.deviceId)&&UUID.test(p.grantId)&&typeof p.clientId==='string'&&p.clientId&&p.resource===this.resource&&Array.isArray(p.scopes)&&p.scopes.includes(SCOPE)&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt>Date.now()?{...p,scopes:[...p.scopes]}:null}catch{return null}}
+private async identity(token:string){if(!token||token.length>16384)return null;try{const p=await bounded(this.options.authenticate(token));return p&&UUID.test(p.ownerId)&&UUID.test(p.sessionId)&&UUID.test(p.deviceId)&&UUID.test(p.grantId)&&typeof p.clientId==='string'&&p.clientId&&p.resource===this.resource&&Array.isArray(p.scopes)&&p.scopes.length===1&&(p.scopes[0]===SCOPE||(!!this.options.exactTools&&p.scopes[0]==='mcp.tools'))&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt>Date.now()?{...p,scopes:[...p.scopes]}:null}catch{return null}}
 private release(s:Session){if(s.closed)return;s.closed=true;if(s.id&&this.sessions.get(s.id)===s)this.sessions.delete(s.id);this.pending.delete(s);void s.server.close().catch(()=>{})}
 private prune(){for(const s of this.sessions.values())if(s.active.size===0&&Date.now()-s.seen>=300000)this.release(s)}
 async close(){clearInterval(this.timer);const all=[...this.sessions.values(),...this.pending];this.sessions.clear();this.pending.clear();await Promise.all(all.map(async s=>{s.closed=true;await s.server.close().catch(()=>{})}))}
@@ -62,8 +65,22 @@ private async createSession(p:CommanderMcpPrincipal){
   if(!oldest)return null;
   this.release(oldest);count=counts();
  }
-const server=new McpServer({name:'CentralDark Desktop Commander',version:'1.0.0'});const transport=new StreamableHTTPServerTransport({sessionIdGenerator:randomUUID,enableJsonResponse:true,onsessioninitialized:id=>{if(s.closed)return;s.id=id;this.pending.delete(s);this.sessions.set(id,s)},onsessionclosed:()=>this.release(s)});const s:Session={p,server,transport,closed:false,active:new Set(),seen:Date.now()};this.pending.add(s);
-server.registerTool(TOOL,{title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:z.object({}).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}},async(_args,extra)=>{
+const exact=p.scopes[0]==='mcp.tools';
+const server=exact?new Server({name:'CentralDark Desktop Commander',version:'1.0.0'},{capabilities:{tools:{}}}):new McpServer({name:'CentralDark Desktop Commander',version:'1.0.0'});const transport=new StreamableHTTPServerTransport({sessionIdGenerator:randomUUID,enableJsonResponse:true,onsessioninitialized:id=>{if(s.closed)return;s.id=id;this.pending.delete(s);this.sessions.set(id,s)},onsessionclosed:()=>this.release(s)});const s:Session={p,server,transport,closed:false,active:new Set(),seen:Date.now()};this.pending.add(s);
+if(server instanceof Server){
+ const exactTools=this.options.exactTools;
+ if(!exactTools){this.release(s);return null;}
+ server.setRequestHandler(ListToolsRequestSchema,async(_request,extra)=>{
+  const token=extra.authInfo?.token;if(!token||!s.id||s.closed||extra.signal.aborted)return {tools:[]};
+  const tools=await exactTools.list(token,s.p);
+  return {tools} as ListToolsResult;
+ });
+ server.setRequestHandler(CallToolRequestSchema,async(request,extra)=>{
+  const token=extra.authInfo?.token,id=idKey(extra.requestId);
+  if(!token||!id||!s.id||s.closed||extra.signal.aborted||request.params._meta)return {isError:true,content:[{type:'text',text:'Sessão ou metadados inválidos.'}]};
+  return await exactTools.call(token,s.p,s.id,id,request.params.name,request.params.arguments??{}) as CallToolResult;
+ });
+}else server.registerTool(TOOL,{title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:z.object({}).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}},async(_args,extra)=>{
 const error=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});const id=idKey(extra.requestId),token=extra.authInfo?.token;if(!token||!id||!s.id||s.closed||extra.signal.aborted)return error('Sessão inválida.');
 const verify=async()=>{if(s.closed||extra.signal.aborted)return null;const a=await this.identity(token);return a&&same(s.p,a)&&!s.closed&&!extra.signal.aborted?a:null};
 const started=Date.now(),owner=await verify();if(!owner)return error('Autorização expirada ou revogada.');
@@ -75,7 +92,7 @@ return error('Tempo de confirmação encerrado; nenhuma outra execução iniciad
 );try{await server.connect(transport);return s}catch{this.release(s);return null}}
 async handle(req:IncomingMessage,res:ServerResponse){this.prune();res.setHeader('Cache-Control','no-store');res.setHeader('Vary','Origin');const{host,origin}=req.headers;if(typeof host!=='string'||!this.hosts.has(host)||origin!==undefined&&(typeof origin!=='string'||!this.origins.has(origin)))return fail(res,403,'invalid_origin_or_host');if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Expose-Headers','Mcp-Session-Id, WWW-Authenticate')}
 if(req.method==='OPTIONS'){res.setHeader('Allow','POST, DELETE, OPTIONS');res.setHeader('Access-Control-Allow-Methods','POST, DELETE, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version');res.statusCode=204;res.end();return}
-const token=/^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization??''))?.[1],p=token?await this.identity(token):null;if(!token||!p){res.setHeader('WWW-Authenticate',`Bearer resource_metadata="${this.metadata}", scope="${SCOPE}"${token?', error="invalid_token"':''}`);return fail(res,401,'authorization_required')}
+const token=/^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization??''))?.[1],p=token?await this.identity(token):null;if(!token||!p){res.setHeader('WWW-Authenticate',`Bearer resource_metadata="${this.metadata}", scope="${this.options.exactTools?'mcp.tools':SCOPE}"${token?', error="invalid_token"':''}`);return fail(res,401,'authorization_required')}
 if(req.method!=='POST'&&req.method!=='DELETE'){res.setHeader('Allow','POST, DELETE, OPTIONS');return fail(res,405,'method_not_allowed')}
 const raw=req.headers['mcp-session-id'];
 let body:unknown;if(req.method==='POST'){if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']??'')))return fail(res,415,'application_json_required');if(Number(req.headers['content-length'])>32768)return fail(res,413,'request_too_large');try{body=await readBody(req)}catch(e){const m=e instanceof Error?e.message:'invalid_request';return fail(res,m==='request_too_large'?413:m==='request_timeout'?408:400,m)}if(!body||typeof body!=='object'||Array.isArray(body))return fail(res,400,'single_jsonrpc_message_required');if(Object.prototype.hasOwnProperty.call(body,'id')&&!idKey((body as Record<string,unknown>).id))return fail(res,400,'invalid_request_id')}
