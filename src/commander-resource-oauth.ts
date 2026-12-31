@@ -35,6 +35,9 @@ function redirect(res:ServerResponse,location:string):void {
 }
 function html(res:ServerResponse,status:number,body:string):void {
  headers(res);res.statusCode=status;res.setHeader('Content-Type','text/html; charset=utf-8');
+ // Fetch Standard: no-referrer serializes Origin to null for HTML form POSTs.
+ // Send only the HTTPS origin (never callback query/code) while retaining exact Origin and CSRF checks.
+ if(status===200)res.setHeader('Referrer-Policy','strict-origin');
  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
  res.setHeader('X-Frame-Options','DENY');
  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CentralDark Commander</title><style>body{font:16px system-ui;background:#121019;color:#fff;margin:0;padding:32px}main{max-width:540px;margin:auto}button,select{padding:12px;margin:8px 0;border-radius:7px}button{background:#743ad8;color:white;border:0}p{line-height:1.5}</style><main>'+body+'</main></html>');
@@ -168,6 +171,7 @@ export class CommanderResourceOAuth {
    const p=await form(req);const ticket=p?.get('ticket')||'';const c=this.consents.get(ticket);
    const cookie=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-commander_consent='))?.split('=')[1]||'';
    if(!p||!c||c.expires<=this.now()||req.headers.origin!==this.options.publicOrigin||!safeEqual(c.csrf,p.get('csrf')||'')||!safeEqual(c.cookie,cookie)){
+    console.warn('COMMANDER_OAUTH_CONSENT_REJECTED',JSON.stringify({body:!!p,ticket:!!c,expired:!!c&&c.expires<=this.now(),origin:req.headers.origin===this.options.publicOrigin?'matched':req.headers.origin==='null'?'null':req.headers.origin?'other':'absent',csrf:!!c&&!!p&&safeEqual(c.csrf,p.get('csrf')||''),cookie:!!c&&safeEqual(c.cookie,cookie)}));
     json(res,403,{error:'invalid_consent'});return true;
    }
    this.consents.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');

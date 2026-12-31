@@ -36,10 +36,11 @@ try{
  let loc=new URL(r.headers.get('location'));assert.equal(loc.origin,upstream);assert.notEqual(loc.searchParams.get('state'),params.state);assert.equal(loc.searchParams.get('scope'),'email');upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
  denyUserInfo=true;r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(new URL(r.headers.get('location')).searchParams.get('error'),'access_denied');assert.equal(calls.length,0);
  denyUserInfo=false;r=await get('/authorize?'+new URLSearchParams(params));loc=new URL(r.headers.get('location'));upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
- r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(r.status,200);
+ r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'strict-origin');
  const cookie=r.headers.get('set-cookie').split(';')[0];const html=await r.text();assert.ok(html.includes('Casa &lt;fixture&gt;'));assert.ok(!html.includes(jwt));assert.ok(!html.includes('NEVER_DELIVER'));
  const ticket=html.match(/name="ticket" value="([^"]+)"/)[1],csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
  r=await post('/authorize',{ticket,csrf:'invalid',device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,403);
+ r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:'null',Cookie:cookie});assert.equal(r.status,403);
  r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,303);loc=new URL(r.headers.get('location'));assert.equal(loc.origin,'https://chatgpt.com');assert.equal(loc.searchParams.get('iss'),origin);assert.equal(loc.searchParams.get('state'),params.state);
  const code=loc.searchParams.get('code');assert.ok(code);assert.notEqual(code,jwt);assert.equal(grant.p_code_digest,hash(code));
  const exchange={grant_type:'authorization_code',client_id:client,redirect_uri:redirect,resource,code,code_verifier:verifier};
