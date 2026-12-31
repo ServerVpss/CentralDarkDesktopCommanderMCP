@@ -37,13 +37,18 @@ export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,
    if(!readiness||!hex.test(accessDigest)||!hex.test(key)||!definitions.has(tool))return null;
    const r=await admin.rpc('mcp_commander_tool_reserve',{p_access_digest:accessDigest,p_tool:tool,p_args:args,p_request_key:key,p_deadline:deadline});
    const d=r.data;
-   return !r.error&&d&&UUID.test(d.reservation_id)&&hex.test(d.args_digest)&&['pending','approved','denied'].includes(d.decision)&&(d.call_id===null||d.call_id===undefined||d.call_id===d.reservation_id)?{reservation_id:d.reservation_id,decision:d.decision,call_id:d.call_id}:null;
+   return !r.error&&d&&UUID.test(d.reservation_id)&&hex.test(d.args_digest)&&['pending','approved','denied'].includes(d.decision)&&(d.call_id===null||d.call_id===undefined||d.call_id===d.reservation_id)?{reservation_id:d.reservation_id,decision:d.decision,call_id:d.call_id,args_digest:d.args_digest}:null;
   },
-  async result(accessDigest:string,id:string){
-   if(!readiness||!hex.test(accessDigest)||!UUID.test(id))return null;
-   const r=await admin.rpc('mcp_commander_tool_result',{p_access_digest:accessDigest,p_reservation:id});
+  async inflightResult(grant:P&{tool:string;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string},id:string,argsDigest:string,deadline:number){
+   if(!readiness||!permitted(grant)||!UUID.test(id)||!hex.test(argsDigest)||!Number.isSafeInteger(deadline)||deadline<=Date.now()||deadline>grant.expiresAt)return null;
+   const row={name:grant.tool,policyDigest:grant.policyDigest,schemaDigest:grant.schemaDigest,effect:grant.effect,guard:grant.guard};
+   if(!rowMatches(row))return null;
+   const r=await admin.rpc('mcp_commander_tool_result_inflight',{p_reservation:id,p_user:grant.ownerId,p_session:grant.sessionId,p_device:grant.deviceId,p_grant:grant.grantId,p_client:grant.clientId,p_resource:grant.resource,p_tool:grant.tool});
    const d=r.data;
-   if(r.error||!d||d.reservation_id!==id)return null;
+   const end=Date.parse(d?.deadline);
+   if(r.error||!d||d.reservation_id!==id||d.owner_id!==grant.ownerId||d.session_id!==grant.sessionId||d.device_id!==grant.deviceId||d.grant_id!==grant.grantId||d.client_id!==grant.clientId||d.resource!==grant.resource||d.tool!==grant.tool||d.policy_digest!==row.policyDigest||d.args_digest!==argsDigest||!Number.isFinite(end)||end<=Date.now()||end>deadline||end>grant.expiresAt)return null;
+   const proof=await readiness.nativeProof(grant,row);
+   if(!proof||proof.policyDigest!==row.policyDigest||proof.schemaDigest!==row.schemaDigest||proof.guard!==row.guard||end<=Date.now()||!permitted(grant))return null;
    if(['pending','approved','denied'].includes(d.decision)&&!d.call_id)return {reservation_id:id,decision:d.decision};
    if(d.call_id!==id||!['pending','executing','completed','failed','cancelled','timeout'].includes(d.status))return null;
    return {reservation_id:id,call_id:id,status:d.status,result:d.result};

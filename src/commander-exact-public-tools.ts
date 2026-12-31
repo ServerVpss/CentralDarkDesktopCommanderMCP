@@ -4,7 +4,7 @@ import {validateRemoteToolArgs} from './commander-remote-tool-policy-preflight.m
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type Principal={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
 type Grant=Principal&{tool:string;scope:string;active:true;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string};
-type Reservation={reservation_id:string;decision?:string;call_id?:string|null;status?:string;result?:unknown};
+type Reservation={reservation_id:string;args_digest?:string;decision?:string;call_id?:string|null;status?:string;result?:unknown};
 type Definition={name:string;title:string;inputSchema:Record<string,unknown>;annotations:Record<string,unknown>;policy:{remotePotential:boolean}};
 type Options={
  authenticate:(token:string)=>Promise<Principal|null>;
@@ -12,7 +12,7 @@ type Options={
  legacyCall?:(token:string,p:Principal,key:string)=>Promise<unknown>;
  exactAuthority?:(token:string,p:Principal,tool:string)=>Promise<Grant|null>;
  reserve?:(accessDigest:string,tool:string,args:unknown,requestKey:string,deadline:string)=>Promise<Reservation|null>;
- result?:(accessDigest:string,reservationId:string)=>Promise<Reservation|null>;
+ inflightResult?:(grant:Grant,reservationId:string,argsDigest:string,deadline:number)=>Promise<Reservation|null>;
  projectResult?:(grant:Grant,result:unknown)=>Promise<unknown|null>;
  now?:()=>number;
 };
@@ -37,7 +37,7 @@ export class CommanderExactPublicTools {
   return p;
  }
  private async exact(token:string,p:Principal,tool:string){
-  if(!this.o.exactAuthority||!this.o.reserve||!this.o.result||!this.o.projectResult||!p.scopes.includes('mcp.tools'))return null;
+  if(!this.o.exactAuthority||!this.o.reserve||!this.o.inflightResult||!this.o.projectResult||!p.scopes.includes('mcp.tools'))return null;
   const g=await bounded(this.o.exactAuthority(token,p,tool));
   return g&&g.active===true&&g.tool===tool&&g.scope==='mcp.tools'&&g.ownerId===p.ownerId&&g.sessionId===p.sessionId&&g.clientId===p.clientId&&g.deviceId===p.deviceId&&g.grantId===p.grantId&&Number.isSafeInteger(g.expiresAt)&&g.expiresAt>this.now()?g:null;
  }
@@ -59,23 +59,25 @@ export class CommanderExactPublicTools {
    const d=defs.get(tool);
    if(!d||!validateRemoteToolArgs(tool,args))return err('Ferramenta ou argumentos não autorizados.');
    if(!UUID.test(mcpSessionId)||!requestId||requestId.length>160)return err('Sessão inválida.');
-   let p=await this.principal(token,session);if(!p)return err('Autorização expirada ou revogada.');
+   const p=await this.principal(token,session);if(!p)return err('Autorização expirada ou revogada.');
    const key=hash(JSON.stringify([mcpSessionId,p.grantId,requestId]));
    if(tool==='list_processes'&&p.scopes[0]==='mcp.read'){
     if(!this.o.legacyCall||!this.o.legacyAvailable||!await bounded(this.o.legacyAvailable(p)))return err('Dispositivo autorizado indisponível.');
     return bounded(this.o.legacyCall(token,p,key),20000);
    }
-   let g=await this.exact(token,p,tool);if(!g||!this.o.reserve||!this.o.result||!this.o.projectResult)return err('Permissão exata ausente.');
+   const g=await this.exact(token,p,tool);if(!g||!this.o.reserve||!this.o.inflightResult||!this.o.projectResult)return err('Permissão exata ausente.');
    const deadline=Math.min(this.now()+20000,p.expiresAt,g.expiresAt);
    if(deadline<=this.now()+1000)return err('Autorização expirada.');
    // Same request key on replay: SQL returns same reservation or rejects changed args; never enqueue here.
    const r=await bounded(this.o.reserve(hash(token),tool,args,key,new Date(deadline).toISOString()),Math.min(4000,Math.max(1,deadline-Date.now())));
-   if(!r||!UUID.test(r.reservation_id))return err('Reserva não confirmada.');
+   if(!r||!UUID.test(r.reservation_id)||typeof r.args_digest!=='string'||! /^[a-f0-9]{64}$/.test(r.args_digest))return err('Reserva não confirmada.');
    const waitUntil=Math.min(deadline,Date.now()+20000);
    do {
-    p=await bounded(this.principal(token,session),Math.min(4000,Math.max(1,waitUntil-Date.now())));if(!p)return err('Autorização expirada ou revogada.');
-    g=await bounded(this.exact(token,p,tool),Math.min(4000,Math.max(1,waitUntil-Date.now())));if(!g)return err('Permissão revogada.');
-    const receipt=await bounded(this.o.result(hash(token),r.reservation_id),Math.min(4000,Math.max(1,waitUntil-Date.now())));
+    // The initial current bearer authorized this exact reservation. A refresh may
+    // rotate it while the request is in flight. Revalidate only this immutable
+    // reservation via the service-role adapter, never reauthorize a new call.
+    if(Date.now()>=waitUntil)break;
+    const receipt=await bounded(this.o.inflightResult(g,r.reservation_id,r.args_digest,deadline),Math.min(4000,Math.max(1,waitUntil-Date.now())));
     if(!receipt||receipt.reservation_id!==r.reservation_id)return err('Recibo indisponível.');
     if(receipt.decision==='denied'||['failed','cancelled','timeout'].includes(receipt.status??''))return err('Operação não aprovada ou concluída.');
     if(receipt.status==='completed'){
@@ -84,7 +86,9 @@ export class CommanderExactPublicTools {
      if(projected===null||projected===undefined)return err('Resultado não autorizado.');
      const text=JSON.stringify({reservation_id:r.reservation_id,result:projected});
      if(Buffer.byteLength(text)>524288)return err('Resultado fora dos limites.');
-     p=await bounded(this.principal(token,session),Math.min(4000,Math.max(1,waitUntil-Date.now())));if(!p||!await bounded(this.exact(token,p,tool),Math.min(4000,Math.max(1,waitUntil-Date.now()))))return err('Autorização expirada ou revogada.');
+     if(Date.now()>=waitUntil)return err('Prazo de confirmação encerrado.');
+     const current=await bounded(this.o.inflightResult(g,r.reservation_id,r.args_digest,deadline),Math.min(4000,Math.max(1,waitUntil-Date.now())));
+     if(!current||current.status!=='completed'||current.call_id!==r.reservation_id||Date.now()>=waitUntil)return err('Autorização expirada ou revogada.');
      return {content:[{type:'text',text}]};
     }
     const remaining=waitUntil-Date.now();if(remaining<=0)break;
