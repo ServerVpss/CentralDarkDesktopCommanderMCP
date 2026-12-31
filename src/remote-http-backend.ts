@@ -161,7 +161,7 @@ export class RemoteHttpBackend {
         const url = new URL(req.url || '/', this.publicOrigin);
         if (req.method === 'GET' && url.pathname === '/api/mcp-info') {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
-            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: true });
+            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: true, deviceQueue: true });
         }
         // Native appliance consent uses the authenticated Supabase session in its vault.
         // Pairing/credential digests and account/session binding live in the existing database.
@@ -212,6 +212,45 @@ export class RemoteHttpBackend {
             if (error || !data?.ok || data.owner_binding !== 'matched') return json(res, 403, { ok: false, error: 'pairing_denied' });
             return json(res, 200, { ...data, status:'approved', token, refresh_token:refresh });
         }
+        // Only a paired opaque device credential can receive or complete a claimed call.
+        const resultRoute = /^\/device\/calls\/([a-f0-9-]{36})\/result$/i.exec(url.pathname);
+        if ((req.method === 'GET' && url.pathname === '/device/calls/pending') ||
+            (req.method === 'POST' && resultRoute)) {
+            if (!this.admin) return json(res,503,{ok:false,error:'scoped_device_backend_not_configured'});
+            const token=/^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            if (!token || !opaque.test(token)) return json(res,401,{ok:false,error:'unauthorized'});
+            const {data:identity,error}=await this.admin.rpc('mcp_commander_native_device_identity',{p_access_digest:digest(token)});
+            if (error || !identity) return json(res,401,{ok:false,error:'unauthorized'});
+            const args={p_user:identity.user_id,p_session:identity.session_id,p_device:identity.device_id};
+            if (req.method==='GET') {
+                const pending=await this.admin.rpc('mcp_commander_pending',args);
+                if (pending.error) return json(res,403,{ok:false,error:'device_not_ready'});
+                const rows=Array.isArray(pending.data)?pending.data:[];
+                if (!rows.length) return json(res,200,{ok:true,calls:[]});
+                const claimed=await this.admin.rpc('mcp_commander_claim',{...args,p_call:rows[0].call_id});
+                if (claimed.error) return json(res,403,{ok:false,error:'claim_denied'});
+                if (!claimed.data) return json(res,200,{ok:true,calls:[]});
+                const c=claimed.data;
+                if (c.device_id!==identity.device_id || c.tool_name!=='list_processes' || JSON.stringify(c.tool_args)!=='{}')
+                    return json(res,403,{ok:false,error:'claim_scope_mismatch'});
+                const deadline=Date.parse(c.timeout_at);
+                if (!Number.isFinite(deadline) || deadline<=this.now()) return json(res,409,{ok:false,error:'claim_expired'});
+                return json(res,200,{ok:true,calls:[{id:c.call_id,device_id:c.device_id,claim_id:c.claim_id,
+                    tool_name:c.tool_name,tool_args:c.tool_args,timeout_at:c.timeout_at,timeout_epoch_ms:deadline}]});
+            }
+            const body=await readBody(req);
+            if (!resultRoute || typeof body.claim_id!=='string' || !uuid.test(body.claim_id) ||
+                (body.status!=='completed' && body.status!=='failed'))
+                return json(res,400,{ok:false,error:'invalid_terminal_receipt'});
+            const result=body.status==='completed'?body.result:null;
+            if (body.status==='completed' && (result===null || result===undefined || JSON.stringify(result).length>524288))
+                return json(res,400,{ok:false,error:'invalid_result'});
+            const terminalError=body.status==='failed' ? 'MOTOR_EXECUTION_FAILED' : null;
+            const done=await this.admin.rpc('mcp_commander_finish_once',{...args,p_call:resultRoute[1],p_claim:body.claim_id,
+                p_status:body.status,p_result:result,p_error:terminalError});
+            if (done.error || done.data!==true) return json(res,409,{ok:false,error:'terminal_receipt_conflict'});
+            return json(res,200,{ok:true});
+        }
         if (req.method === 'POST' && ['/device/heartbeat','/device/token/refresh','/device/devices/self/revoke'].includes(url.pathname)) {
             if (!this.admin) return json(res, 503, {ok:false,error:'scoped_device_backend_not_configured'});
             const token = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''))?.[1];
@@ -226,7 +265,8 @@ export class RemoteHttpBackend {
                     p_refresh_digest:digest(token),p_user:body.expected_owner_user_id,p_device:body.device_id,
                     p_new_access_digest:digest(next),p_new_refresh_digest:digest(refresh),
                 });
-                if (error || !data?.ok) return json(res,401,{ok:false,error:'invalid_refresh'});
+                if (error && error.code!=='42501') return json(res,503,{ok:false,error:'refresh_unavailable'});
+                if (error || !data?.ok) return json(res,401,{ok:false,error:'invalid_refresh_token'});
                 return json(res,200,{...data,token:next,refresh_token:refresh});
             }
             const { data: identity, error } = await this.admin.rpc('mcp_commander_native_device_identity',{p_access_digest:digest(token)});
@@ -238,11 +278,14 @@ export class RemoteHttpBackend {
                 const r=await this.admin.rpc('mcp_commander_revoke',args);
                 return r.error?json(res,403,{ok:false,error:'revoke_denied'}):json(res,200,{ok:r.data===true,device_id:identity.device_id,owner_binding:'matched'});
             }
-            const caps=body.capabilities && typeof body.capabilities==='object' && !Array.isArray(body.capabilities)?body.capabilities:{};
-            // Presence/readiness are separate: do not assert remote execution
-            // readiness merely because native heartbeat arrived.
-            const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:false,p_capabilities:caps});
-            return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,owner_binding:'matched',execution_ready:false});
+            const caps=body.capabilities && typeof body.capabilities==='object' && !Array.isArray(body.capabilities)?body.capabilities as Record<string,unknown>:{};
+            // Only a verified local motor and registered native queue loop may advertise availability.
+            // That is not proof a remote call has actually executed.
+            const ready=caps.runtime==='tauri-rust' && caps.motor_handshake_verified===true &&
+                caps.tools_list_verified===true && caps.queue_consumer_ready===true &&
+                caps.granted_tool==='list_processes';
+            const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:ready,p_capabilities:caps});
+            return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,owner_binding:'matched',queue_ready:ready,execution_ready:false});
         }
         if (req.method === 'POST' && url.pathname === '/authorize')
             return json(res, 503, { ok: false, error: 'scoped_device_grant_not_ready' });

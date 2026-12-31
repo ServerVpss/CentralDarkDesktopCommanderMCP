@@ -25,7 +25,7 @@ assert.equal((await post('/device/poll',{device_code:id,code_verifier:verifier})
 allowIdentity=false;const id2=await start();await fetch(base+'/oauth/callback?state='+id2+'&code=fixture-code');assert.equal((await post('/device/poll',{device_code:id2,code_verifier:verifier})).status,400);assert.equal(bind,1);
 assert.equal((await post('/device/revoke',{device_id:device},{Authorization:'Bearer '+token})).status,401);
 allowIdentity=true;
-let row=null, grant=null, nativeBinds=0, adminAllowed=true;
+let row=null, grant=null, nativeBinds=0, adminAllowed=true, queueReady=false, claimedOnce=false, receipt=null; const callId='abababab-abab-4aba-abab-abababababab', claimId='cdcdcdcd-cdcd-4cdc-cdcd-cdcdcdcdcdcd';
 const h=value=>createHash('sha256').update(value).digest('hex');
 backend.admin={rpc:async(name,args)=>{
  if(name==='mcp_commander_native_pair_start'){
@@ -43,7 +43,10 @@ backend.admin={rpc:async(name,args)=>{
    return {data:{ok:true,device_id:grant.device_id,owner_binding:'matched',token_expires_at:grant.token_expires_at},error:null};
  }
  if(name==='mcp_commander_native_device_identity')return {data:grant&&args.p_access_digest===grant.access?{device_id:grant.device_id,user_id:sub,session_id:session}:null,error:null};
- if(name==='mcp_commander_heartbeat'){assert.equal(args.p_ready,false);assert.equal(args.p_device,grant.device_id);return {data:true,error:null};}
+ if(name==='mcp_commander_heartbeat'){assert.equal(args.p_device,grant.device_id);queueReady=args.p_ready;return {data:true,error:null};}
+ if(name==='mcp_commander_pending'){if(!queueReady)return {data:null,error:{code:'42501'}};return {data:claimedOnce?[]:[{call_id:callId,device_id:grant.device_id}],error:null};}
+ if(name==='mcp_commander_claim'){assert.equal(args.p_call,callId);if(claimedOnce)return {data:null,error:null};claimedOnce=true;return {data:{call_id:callId,device_id:grant.device_id,claim_id:claimId,tool_name:'list_processes',tool_args:{},timeout_at:'2027-01-01T00:00:00Z'},error:null};}
+ if(name==='mcp_commander_finish_once'){assert.equal(args.p_call,callId);if(args.p_claim!==claimId)return {data:false,error:null};if(receipt===null)receipt=JSON.stringify(args.p_result);return {data:receipt===JSON.stringify(args.p_result),error:null};}
  if(name==='mcp_commander_native_device_rotate'){if(args.p_refresh_digest!==grant.refresh)return {data:null,error:null};grant.access=args.p_new_access_digest;grant.refresh=args.p_new_refresh_digest;return {data:{ok:true,device_id:grant.device_id,owner_binding:'matched',token_expires_at:grant.token_expires_at},error:null};}
  if(name==='mcp_commander_revoke'){assert.equal(args.p_user,sub);grant=null;return {data:true,error:null};}
  throw Error('unexpected RPC '+name);
@@ -64,8 +67,20 @@ const status=await (await post('/device/pair/status',proof,human)).json();assert
 const devBody={device_id:a.device_id,expected_owner_user_id:sub,capabilities:{runtime:'fixture'}}, deviceHeaders={Authorization:'Bearer '+a.token};
 assert.equal((await post('/device/heartbeat',devBody,deviceHeaders)).status,200);
 assert.equal((await post('/device/heartbeat',{...devBody,expected_owner_user_id:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb'},deviceHeaders)).status,403);
+assert.equal((await fetch(base+'/device/calls/pending',{headers:deviceHeaders})).status,403);
+const ready=await post('/device/heartbeat',{...devBody,capabilities:{runtime:'tauri-rust',motor_handshake_verified:true,tools_list_verified:true,queue_consumer_ready:true,granted_tool:'list_processes'}},deviceHeaders);
+const readyReceipt=await ready.json();assert.equal(readyReceipt.queue_ready,true);assert.equal(readyReceipt.execution_ready,false);
+assert.equal((await fetch(base+'/device/calls/pending')).status,401);
+const pending=await (await fetch(base+'/device/calls/pending',{headers:deviceHeaders})).json();assert.equal(pending.calls.length,1);assert.equal(pending.calls[0].tool_name,'list_processes');
+assert.deepEqual(await (await fetch(base+'/device/calls/pending',{headers:deviceHeaders})).json(),{ok:true,calls:[]});
+const finalBody={claim_id:claimId,status:'completed',result:{fixture:true}};
+assert.equal((await post('/device/calls/'+callId+'/result',finalBody,deviceHeaders)).status,200);
+assert.equal((await post('/device/calls/'+callId+'/result',finalBody,deviceHeaders)).status,200);
+assert.equal((await post('/device/calls/'+callId+'/result',{...finalBody,result:{fixture:false}},deviceHeaders)).status,409);
+console.log('PASS authenticated queue: not-ready denial, scoped claim, no repeat, same terminal ACK, conflict denied');
 const refreshAuth=await (await post('/device/token/refresh',devBody,{Authorization:'Bearer '+a.refresh_token})).json();
 assert.ok(refreshAuth.token);assert.notEqual(refreshAuth.token,a.token);
+const expiredRefresh=await post('/device/token/refresh',devBody,{Authorization:'Bearer '+a.refresh_token});assert.equal(expiredRefresh.status,401);assert.equal((await expiredRefresh.json()).error,'invalid_refresh_token');
 assert.equal((await post('/device/heartbeat',devBody,deviceHeaders)).status,401);
 assert.equal((await post('/device/heartbeat',devBody,{Authorization:'Bearer '+refreshAuth.token})).status,200);
 assert.equal((await post('/device/devices/self/revoke',devBody,{Authorization:'Bearer '+refreshAuth.token})).status,200);
