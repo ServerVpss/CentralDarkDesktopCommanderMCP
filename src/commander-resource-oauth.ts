@@ -134,7 +134,7 @@ export class CommanderResourceOAuth {
    const upstreamState=random();this.flows.set(upstreamState,flow);
    const u=new URL(this.options.supabaseUrl+'/auth/v1/oauth/authorize');
    u.search=new URLSearchParams({response_type:'code',client_id:this.options.upstreamClientId,redirect_uri:this.options.publicOrigin+'/oauth/callback',
-    scope:'openid email',code_challenge:challenge(flow.upstreamVerifier),code_challenge_method:'S256',state:upstreamState}).toString();
+    scope:'email',code_challenge:challenge(flow.upstreamVerifier),code_challenge_method:'S256',state:upstreamState}).toString();
    redirect(res,u.href);return true;
   }
   if(callback){
@@ -147,12 +147,13 @@ export class CommanderResourceOAuth {
       headers:{'Content-Type':'application/x-www-form-urlencoded',apikey:this.options.publishableKey},
       body:new URLSearchParams({grant_type:'authorization_code',client_id:this.options.upstreamClientId,redirect_uri:this.options.publicOrigin+'/oauth/callback',
       code:url.searchParams.get('code')!,code_verifier:flow.upstreamVerifier})});
+    if(!r.ok){console.warn('COMMANDER_OAUTH_UPSTREAM_TOKEN_HTTP_'+r.status);this.returnClient(res,flow,{error:'server_error'});return true;}
     const data=await r.json();
-    const id=r.ok&&typeof data.access_token==='string'?await this.verifyUpstream(data.access_token):null;
-    if(!id){this.returnClient(res,flow,{error:'access_denied'});return true;}
+    const id=typeof data.access_token==='string'?await this.verifyUpstream(data.access_token):null;
+    if(!id){console.warn('COMMANDER_OAUTH_UPSTREAM_IDENTITY_REJECTED');this.returnClient(res,flow,{error:'access_denied'});return true;}
     // Never persist or forward upstream access/refresh tokens.
     const d=await this.admin.rpc('mcp_commander_oauth_devices',{p_user:id.user,p_session:id.session,p_upstream_client:this.options.upstreamClientId});
-    if(d.error||!Array.isArray(d.data)){this.returnClient(res,flow,{error:'access_denied'});return true;}
+    if(d.error||!Array.isArray(d.data)){console.warn('COMMANDER_OAUTH_DEVICE_SCOPE_REJECTED');this.returnClient(res,flow,{error:'access_denied'});return true;}
     const devices:Device[]=d.data.filter((x:Device)=>typeof x.id==='string'&&UUID.test(x.id)&&typeof x.name==='string').slice(0,50);
     if(!devices.length){
      html(res,409,'<h1>Nenhum dispositivo vinculado disponível</h1><p>No Segredo Agente Remoto, confirme o vínculo e tente conectar novamente pelo ChatGPT.</p>');return true;

@@ -33,7 +33,7 @@ try{
  r=await get('/authorize?'+new URLSearchParams({...params,redirect_uri:'https://other.invalid'}));assert.equal(r.status,400);assert.equal(r.headers.get('location'),null);
  r=await get('/authorize?'+new URLSearchParams({...params,resource:'https://other.invalid'}));assert.equal(new URL(r.headers.get('location')).searchParams.get('error'),'invalid_request');
  r=await get('/authorize?'+new URLSearchParams(params));assert.equal(r.status,303);
- let loc=new URL(r.headers.get('location'));assert.equal(loc.origin,upstream);assert.notEqual(loc.searchParams.get('state'),params.state);upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
+ let loc=new URL(r.headers.get('location'));assert.equal(loc.origin,upstream);assert.notEqual(loc.searchParams.get('state'),params.state);assert.equal(loc.searchParams.get('scope'),'email');upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
  denyUserInfo=true;r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(new URL(r.headers.get('location')).searchParams.get('error'),'access_denied');assert.equal(calls.length,0);
  denyUserInfo=false;r=await get('/authorize?'+new URLSearchParams(params));loc=new URL(r.headers.get('location'));upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
  r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));assert.equal(r.status,200);
