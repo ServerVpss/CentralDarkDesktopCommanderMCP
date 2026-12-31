@@ -179,6 +179,101 @@ export class RemoteHttpBackend {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
             return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: !this.publicMcp, deviceQueue: true });
         }
+        // Account portal: read only the verified account's existing paired devices.
+        // This endpoint never accepts an owner supplied by the caller and never uses MCP/device grants as account authentication.
+        if (req.method === 'GET' && url.pathname === '/device/account/devices') {
+            if (!this.admin || !this.publishableKey) return json(res, 503, { ok: false, error: 'account_backend_not_configured' });
+            if (url.search) return json(res, 400, { ok: false, error: 'unexpected_account_filter' });
+            const bearer = /^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+            if (!owner) return json(res, 401, { ok: false, error: 'unauthorized' });
+            const matches = (data: unknown, session: string, requireAdmin = false): boolean => {
+                if (!data || typeof data !== 'object') return false;
+                const row = data as Record<string, unknown>;
+                return row.valid === true && row.user_id === owner.sub && row.session_id === session
+                    && (!requireAdmin || row.role === 'admin');
+            };
+            try {
+                const session = await this.admin.rpc('mcp_validate_session_binding', {p_user_id: owner.sub, p_session_id: owner.session_id})
+                    .abortSignal(AbortSignal.timeout(4000));
+                if (session.error) return json(res, 503, {ok: false, error:'account_identity_unavailable'});
+                if (!matches(session.data, owner.session_id)) return json(res, 401, {ok:false,error:'unauthorized'});
+                const rows = await this.admin.from('mcp_devices')
+                    .select('id,user_id,device_name,status,created_at,last_seen,grant_expires_at,binding_mode,bound_session_id')
+                    .eq('user_id', owner.sub).is('revoked_at', null).not('bound_session_id','is',null)
+                    .order('created_at',{ascending:false}).order('id',{ascending:true}).limit(201)
+                    .abortSignal(AbortSignal.timeout(4000));
+                if (rows.error || !Array.isArray(rows.data) || rows.data.length > 200 ||
+                    !rows.data.every(d => d.user_id === owner.sub && typeof d.id === 'string' && uuid.test(d.id) &&
+                    typeof d.bound_session_id === 'string' && uuid.test(d.bound_session_id) &&
+                    typeof d.device_name === 'string' && typeof d.created_at === 'string' && Number.isFinite(Date.parse(d.created_at))))
+                    return json(res, 503, {ok:false,error:'account_devices_unavailable'});
+                const now = this.now();
+                const boundSessions = new Map<string, Promise<'valid'|'invalid'|'unknown'>>();
+                const liveSession = (deviceSession: string): Promise<'valid'|'invalid'|'unknown'> => {
+                    if (deviceSession === owner.session_id && matches(session.data, deviceSession, true))
+                        return Promise.resolve('valid');
+                    let check = boundSessions.get(deviceSession);
+                    if (!check) {
+                        const admin = this.admin!;
+                        check = (async () => {
+                            try {
+                                const v = await admin.rpc('mcp_validate_session_binding',{p_user_id:owner.sub,p_session_id:deviceSession})
+                                    .abortSignal(AbortSignal.timeout(4000));
+                                return v.error ? 'unknown' : matches(v.data,deviceSession,true) ? 'valid' : 'invalid';
+                            } catch { return 'unknown'; }
+                        })();
+                        boundSessions.set(deviceSession,check);
+                    }
+                    return check;
+                };
+                const bindingActive = (d: {binding_mode?: unknown; grant_expires_at?: unknown}) => d.binding_mode === 'persistent' ? d.grant_expires_at === null : d.binding_mode === 'lease' && typeof d.grant_expires_at === 'string' && Number.isFinite(Date.parse(d.grant_expires_at)) && Date.parse(d.grant_expires_at) > now;
+                const candidates = rows.data.filter(d => d.status === 'online' && bindingActive(d) &&
+                    Date.parse(d.last_seen) <= now && Date.parse(d.last_seen) > now - 15 * 60_000);
+                // Bound independent session checks; never turn a failed check into a green device.
+                if (new Set(candidates.map(d => d.bound_session_id)).size > 8)
+                    return json(res,503,{ok:false,error:'account_presence_unavailable'});
+                await Promise.all(candidates.map(d => liveSession(d.bound_session_id)));
+                const devices = await Promise.all(rows.data.map(async d => {
+                    const last = Date.parse(d.last_seen), expires = Date.parse(d.grant_expires_at);
+                    let status: 'online'|'offline'|'unknown' = 'unknown';
+                    if (d.status === 'offline' || (d.binding_mode === 'lease' && Number.isFinite(expires) && expires <= now) ||
+                        (Number.isFinite(last) && last <= now - 15 * 60_000)) status = 'offline';
+                    else if (d.status === 'online' && Number.isFinite(last) && last <= now &&
+                        bindingActive(d)) {
+                        const verified = await liveSession(d.bound_session_id);
+                        status = verified === 'valid' ? 'online' : verified === 'invalid' ? 'offline' : 'unknown';
+                    }
+                    return { device_id: d.id, device_name: d.device_name.slice(0,160),
+                        surface: 'unknown', last_heartbeat: Number.isFinite(last) && last <= now ? d.last_seen : null,
+                        paired_at: d.created_at, binding_mode: d.binding_mode === 'persistent' || d.binding_mode === 'lease' ? d.binding_mode : 'unknown', status };
+                }));
+                return json(res, 200, {ok:true,devices});
+            } catch { return json(res, 503, {ok:false,error:'account_devices_unavailable'}); }
+        }
+        // Explicit account-level revoke; the caller's browser session is validated separately
+        // from the device's native session. The RPC checks account ownership and revokes atomically.
+        if (req.method === 'POST' && url.pathname === '/device/account/devices/revoke') {
+            if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+            if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+            const bearer = /^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+            if (!owner) return json(res,401,{ok:false,error:'unauthorized'});
+            const body = await readBody(req);
+            const keys = Object.keys(body);
+            const all = keys.length === 1 && body.all === true;
+            const one = keys.length === 1 && typeof body.device_id === 'string' && uuid.test(body.device_id);
+            if (all === one) return json(res,400,{ok:false,error:'invalid_revoke_selection'});
+            try {
+                const r = await this.admin.rpc('mcp_commander_account_revoke',{
+                    p_user:owner.sub,p_session:owner.session_id,p_device:one ? body.device_id : null,p_all:all,
+                }).abortSignal(AbortSignal.timeout(4000));
+                if (r.error) return json(res,r.error.code==='42501'?403:503,{ok:false,error:'account_revoke_denied'});
+                if (r.data?.ok !== true || !Number.isSafeInteger(r.data.revoked_count) || r.data.revoked_count < 0)
+                    return json(res,503,{ok:false,error:'account_revoke_unconfirmed'});
+                return json(res,200,{ok:true,revoked_count:r.data.revoked_count});
+            } catch { return json(res,503,{ok:false,error:'account_revoke_unconfirmed'}); }
+        }
         // Native appliance consent uses the authenticated Supabase session in its vault.
         // Pairing/credential digests and account/session binding live in the existing database.
         if (req.method === 'POST' && ['/device/pair/start','/device/pair/status','/device/pair/approve'].includes(url.pathname)) {
@@ -217,11 +312,14 @@ export class RemoteHttpBackend {
                 if (verified.error || !verified.data || verified.data.user_id !== owner.sub || verified.data.session_id !== owner.session_id || verified.data.device_id !== data.device_id)
                     return json(res, 403, { status: 'denied' });
                 return json(res, 200, { status: 'approved', token, refresh_token: refresh, device_id: data.device_id,
-                    token_expires_at: data.token_expires_at, owner_binding: 'matched' });
+                    token_expires_at: data.token_expires_at, binding_mode: data.binding_mode ?? 'lease', owner_binding: 'matched' });
             }
             if (typeof body.code !== 'string' || !/^[A-F0-9]{4}-[A-F0-9]{4}$/.test(body.code))
                 return json(res, 400, { ok: false, error: 'invalid_pairing_code' });
-            const { data, error } = await this.admin.rpc('mcp_commander_native_pair_approve', {
+            if (body.binding_mode !== undefined && body.binding_mode !== 'lease' && body.binding_mode !== 'persistent')
+                return json(res, 400, {ok:false,error:'invalid_binding_mode'});
+            const approveRpc = body.binding_mode === 'persistent' ? 'mcp_commander_native_pair_approve_persistent' : 'mcp_commander_native_pair_approve';
+            const { data, error } = await this.admin.rpc(approveRpc, {
                 ...proof, p_code_digest: digest(body.code), p_device: randomUUID(),
                 p_access_digest: digest(token), p_refresh_digest: digest(refresh),
             });

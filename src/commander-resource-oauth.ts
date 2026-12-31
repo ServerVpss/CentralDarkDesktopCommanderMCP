@@ -18,7 +18,7 @@ const safeEqual=(a:string,b:string)=>Buffer.byteLength(a)===Buffer.byteLength(b)
 
 type Principal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type ExternalFlow={state:string;challenge:string;upstreamVerifier:string;expires:number};
-type Device={id:string;name:string};
+type Device={id:string;name:string;bindingMode:'lease'|'persistent';allowedTools:string[]};
 type Consent={flow:ExternalFlow;user:string;session:string;devices:Device[];csrf:string;cookie:string;expires:number};
 type Options={admin:SupabaseClient|null;publicOrigin:string;supabaseUrl:string;publishableKey:string;upstreamClientId:string;fetchImpl?:typeof fetch;now?:()=>number};
 
@@ -165,14 +165,17 @@ export class CommanderResourceOAuth {
     // Never persist or forward upstream access/refresh tokens.
     const d=await this.admin.rpc('mcp_commander_oauth_devices',{p_user:id.user,p_session:id.session,p_upstream_client:this.options.upstreamClientId});
     if(d.error||!Array.isArray(d.data)){console.warn('COMMANDER_OAUTH_DEVICE_SCOPE_REJECTED');this.returnClient(res,flow,{error:'access_denied'});return true;}
-    const devices:Device[]=d.data.filter((x:Device)=>typeof x.id==='string'&&UUID.test(x.id)&&typeof x.name==='string').slice(0,50);
+    const devices:Device[]=d.data.filter((x:Device)=>typeof x.id==='string'&&UUID.test(x.id)&&typeof x.name==='string')
+     .map((x:Device):Device=>({id:x.id,name:x.name,bindingMode:x.bindingMode==='persistent'?'persistent':'lease',
+      allowedTools:Array.isArray(x.allowedTools)?x.allowedTools.filter(t=>t==='list_processes'):['list_processes']}))
+     .filter(x=>x.allowedTools.includes('list_processes')).slice(0,50);
     if(!devices.length){
      html(res,409,'<h1>Nenhum dispositivo vinculado disponível</h1><p>No Segredo Agente Remoto, confirme o vínculo e tente conectar novamente pelo ChatGPT.</p>');return true;
     }
     const ticket=random(),csrf=random(),cookie=random();
     this.consents.set(ticket,{flow,user:id.user,session:id.session,devices,csrf,cookie,expires:this.now()+TTL});
     res.setHeader('Set-Cookie','__Host-commander_consent='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=300');
-    html(res,200,'<h1>Autorizar ChatGPT</h1><p>Conta: '+esc(id.email)+'</p><p>O ChatGPT poderá consultar a lista de processos do dispositivo escolhido, somente leitura, por até 10 minutos. Nenhum outro comando será permitido.</p><form method="post" action="/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><input type="hidden" name="csrf" value="'+csrf+'"><label>Dispositivo autorizado<br><select name="device" required><option value="">Selecione</option>'+devices.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('')+'</select></label><br><button name="decision" value="allow">Autorizar somente leitura</button><button name="decision" value="deny" formnovalidate>Cancelar</button></form>');return true;
+    html(res,200,'<h1>Autorizar ChatGPT</h1><p>Conta: '+esc(id.email)+'</p><p>O ChatGPT poderá consultar a lista de processos do dispositivo escolhido, somente leitura. Nenhum outro comando será permitido. Escolha abaixo a duração. Revogar ou sair da conta encerra o acesso.</p><form method="post" action="/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><input type="hidden" name="csrf" value="'+csrf+'"><label>Dispositivo autorizado<br><select name="device" required><option value="">Selecione</option>'+devices.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.bindingMode==='persistent'?' (vínculo persistente)':' (vínculo temporário)')+'</option>').join('')+'</select></label><fieldset><legend>Capacidade autorizada</legend><label><input type="checkbox" name="capability" value="list_processes" required> Listar processos (somente leitura)</label></fieldset><fieldset><legend>Duração</legend><label><input type="radio" name="duration" value="lease" required> Até 10 minutos</label>'+ (devices.some(x=>x.bindingMode==='persistent')?'<br><label><input type="radio" name="duration" value="persistent" required> Até eu revogar ou sair da conta (somente dispositivos com vínculo persistente)</label>':'') +'</fieldset><br><button name="decision" value="allow">Autorizar somente leitura</button><button name="decision" value="deny" formnovalidate>Cancelar</button></form>');return true;
    }catch{this.returnClient(res,flow,{error:'server_error'});return true;}
   }
   if(consent){
@@ -183,9 +186,16 @@ export class CommanderResourceOAuth {
     json(res,403,{error:'invalid_consent'});return true;
    }
    this.consents.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
-   if(p.get('decision')!=='allow'||!c.devices.some(x=>x.id===p.get('device'))){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+   const device=c.devices.find(x=>x.id===p.get('device'));
+   const duration=p.get('duration');
+   const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision','duration','capability'].includes(k));
+   if(!exactFields||p.get('decision')!=='allow'||!device||p.get('capability')!=='list_processes'||!device.allowedTools.includes('list_processes')
+      ||(duration!=='lease'&&duration!=='persistent')||(duration==='persistent'&&device.bindingMode!=='persistent')){
+    this.returnClient(res,c.flow,{error:'access_denied'},true);return true;
+   }
    const code=random(),grantId=randomUUID();
-   const r=await this.admin.rpc('mcp_commander_oauth_issue',{p_user:c.user,p_session:c.session,p_upstream_client:this.options.upstreamClientId,p_device:p.get('device'),
+   const issueRpc=duration==='persistent'?'mcp_commander_oauth_issue_persistent':'mcp_commander_oauth_issue';
+   const r=await this.admin.rpc(issueRpc,{p_user:c.user,p_session:c.session,p_upstream_client:this.options.upstreamClientId,p_device:p.get('device'),
     p_id:grantId,p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_redirect:REDIRECT,p_code_digest:digest(code),p_challenge:c.flow.challenge});
    if(r.error||r.data!==grantId){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
    this.returnClient(res,c.flow,{code},true);return true;
@@ -208,7 +218,7 @@ export class CommanderResourceOAuth {
    const t=p.get('refresh_token')||'';if(!OPAQUE.test(t)){json(res,400,{error:'invalid_grant'});return true;}
    r=await this.admin.rpc('mcp_commander_oauth_refresh',{p_refresh_digest:digest(t),p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)});
   }else{json(res,400,{error:'unsupported_grant_type'});return true;}
-  if(r.error||!r.data||typeof r.data.expires_in!=='number'||r.data.expires_in<=0||r.data.scope!==SCOPE){json(res,400,{error:'invalid_grant'});return true;}
+  if(r.error||!r.data||typeof r.data.expires_in!=='number'||!Number.isInteger(r.data.expires_in)||r.data.expires_in<=0||r.data.expires_in>300||r.data.scope!==SCOPE){json(res,400,{error:'invalid_grant'});return true;}
   json(res,200,{access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:r.data.expires_in,scope:SCOPE});return true;
  }
 }
