@@ -2,6 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { CommanderResourceOAuth } from './commander-resource-oauth.js';
+import { PublicCommanderMcpTransport, createSupabaseCommanderMcpQueue } from './mcp-public-transport.js';
 
 const PUBLIC_ORIGIN = 'https://mcp.centralldark.com';
 const SUPABASE_ORIGIN = 'https://supabase.centralldark.com';
@@ -84,6 +86,8 @@ export class RemoteHttpBackend {
     private readonly clientId: string;
     private readonly pending = new Map<string, PendingDevice>();
     private readonly admin: SupabaseClient | null;
+    private readonly resourceOAuth: CommanderResourceOAuth;
+    private readonly publicMcp: PublicCommanderMcpTransport | null;
 
     constructor(options: BackendOptions = {}) {
         this.fetchImpl = options.fetchImpl ?? fetch;
@@ -96,6 +100,12 @@ export class RemoteHttpBackend {
         this.clientId = options.clientId ?? CLIENT_ID;
         this.admin = this.serviceRoleKey ? createClient(this.supabaseUrl, this.serviceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false },
+        }) : null;
+        this.resourceOAuth = new CommanderResourceOAuth({ admin: this.admin, publicOrigin: this.publicOrigin,
+            supabaseUrl: this.supabaseUrl, publishableKey: this.publishableKey, upstreamClientId: this.clientId, fetchImpl: this.fetchImpl, now: this.now });
+        this.publicMcp = this.admin && this.publishableKey ? new PublicCommanderMcpTransport({
+            authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin),
+            resource: this.resourceOAuth.resource,
         }) : null;
     }
 
@@ -159,9 +169,15 @@ export class RemoteHttpBackend {
     private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         this.prune();
         const url = new URL(req.url || '/', this.publicOrigin);
+        if (await this.resourceOAuth.handle(req, res, url)) return;
+        if (url.pathname === '/api/mcp') {
+            if (!this.publicMcp) return json(res, 503, { error: 'temporarily_unavailable' });
+            await this.publicMcp.handle(req, res);
+            return;
+        }
         if (req.method === 'GET' && url.pathname === '/api/mcp-info') {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
-            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: true, deviceQueue: true });
+            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: !this.publicMcp, deviceQueue: true });
         }
         // Native appliance consent uses the authenticated Supabase session in its vault.
         // Pairing/credential digests and account/session binding live in the existing database.
@@ -351,6 +367,8 @@ export class RemoteHttpBackend {
     }
 
     listen(port = Number(process.env.COMMANDERMCP_HTTP_PORT || 9100), host = process.env.COMMANDERMCP_HTTP_HOST || '127.0.0.1') {
-        return createServer((req, res) => { void this.handle(req, res).catch(() => json(res, 500, { error: 'internal_error' })); }).listen(port, host);
+        const server = createServer((req, res) => { void this.handle(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: 'internal_error' }); else res.end(); }); });
+        server.once('close', () => { void this.publicMcp?.close(); });
+        return server.listen(port, host);
     }
 }
