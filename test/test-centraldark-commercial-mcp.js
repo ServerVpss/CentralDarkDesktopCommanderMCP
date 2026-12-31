@@ -3,10 +3,10 @@ import {createServer} from 'node:http';
 import {PublicCommanderMcpTransport} from '../dist/mcp-public-transport.js';
 const A='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',B='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',D='dddddddd-dddd-4ddd-dddd-dddddddddddd',E='eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee',C='cccccccc-cccc-4ccc-cccc-cccccccccccc';
 const resource='https://mcp.centralldark.com/api/mcp';
-let valid=true, enqueues=0;
+let valid=true,enqueues=0,hold=null,held=0;
 const p={ownerId:A,sessionId:B,grantId:C,deviceId:D,clientId:'https://chatgpt.com/oauth/client.json',resource,scopes:['mcp.read'],expiresAt:Date.now()+120000};
 const keys=new Set();
-const transport=new PublicCommanderMcpTransport({allowedHosts:['127.0.0.1:34239'],authenticate:async t=>valid&&t==='good'?p:t==='foreign'?{...p,ownerId:E}:t==='wrongscope'?{...p,scopes:['write']}:t==='wrongresource'?{...p,resource:'https://other.example/api/mcp'}:null,queue:{deviceDeadline:async p=>{assert.equal(p.deviceId,D);return Date.now()+60000},enqueueOnce:async(p,key,time)=>{assert.equal(p.ownerId,A);assert.match(key,/^[a-f0-9]{64}$/);assert.ok(Date.parse(time)>Date.now());if(!keys.has(key)){keys.add(key);enqueues++}return E},result:async(p,id)=>{assert.equal(p.ownerId,A);assert.equal(id,E);return{call_id:id,status:'completed',result:{content:[{type:'text',text:'PID: 123, Command: /private/path/node --secret=DO_NOT_LEAK, CPU: 1.2, Memory: 2.3\nPID: 456, Command: example.exe, CPU: n/a, Memory: 123,456 K'}]}}}}});
+const transport=new PublicCommanderMcpTransport({allowedHosts:['127.0.0.1:34239'],authenticate:async t=>valid&&t==='good'?p:t==='foreign'?{...p,ownerId:E}:t==='othergrant'?{...p,ownerId:E,grantId:E}:t==='wrongscope'?{...p,scopes:['write']}:t==='wrongresource'?{...p,resource:'https://other.example/api/mcp'}:null,queue:{deviceDeadline:async p=>{assert.equal(p.deviceId,D);return Date.now()+60000},enqueueOnce:async(p,key,time)=>{assert.equal(p.ownerId,A);assert.match(key,/^[a-f0-9]{64}$/);assert.ok(Date.parse(time)>Date.now());if(!keys.has(key)){keys.add(key);enqueues++}return E},result:async(p,id)=>{if(hold){held++;await hold}assert.equal(p.ownerId,A);assert.equal(id,E);return{call_id:id,status:'completed',result:{content:[{type:'text',text:'PID: 123, Command: /private/path/node --secret=DO_NOT_LEAK, CPU: 1.2, Memory: 2.3\nPID: 456, Command: example.exe, CPU: n/a, Memory: 123,456 K'}]}}}}});
 const server=createServer((req,res)=>void transport.handle(req,res));
 await new Promise(resolve=>server.listen(34239,'127.0.0.1',resolve));
 const url='http://127.0.0.1:34239/api/mcp';
@@ -31,5 +31,39 @@ valid=false;r=await request('good',call,sess);assert.equal(r.status,401);assert.
 assert.equal((await request('good',null,sess,{},'GET')).status,405);
 assert.equal((await request('good',null,sess,{},'DELETE')).status,200);
 assert.equal((await request('good',call,sess)).status,404);
+// The actual ChatGPT client may initialize repeatedly without DELETE. Quota remains four;
+// reclaim LRU only among idle sessions of the exact authorization grant.
+const initialize=async(token='good')=>{const response=await request(token,init);assert.equal(response.status,200);const id=response.headers.get('mcp-session-id');await response.json();assert.ok(id);assert.equal((await request(token,{jsonrpc:'2.0',method:'notifications/initialized'},id)).status,202);return id};
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const awaitHeld=async(n)=>{for(let i=0;i<100&&held<n;i++)await delay(10);assert.ok(held>=n)};
+const other=await initialize('othergrant');
+const slots=[];for(let i=0;i<4;i++){slots.push(await initialize());await delay(3)}
+let release;held=0;hold=new Promise(resolve=>release=resolve);
+const activeCall=request('good',rpc(10,'tools/call',{name:'list_processes',arguments:{}}),slots[0]);
+await awaitHeld(1);
+const fifth=await initialize();
+assert.equal((await request('good',rpc(20,'tools/list'),slots[1])).status,404);
+assert.equal((await request('good',init,slots[1])).status,404);
+assert.equal((await request('good',rpc(21,'tools/list'),slots[0])).status,200);
+assert.equal((await request('othergrant',rpc(22,'tools/list'),other)).status,200);
+assert.equal((await request('foreign',init)).status,429);
+hold=null;release();const activeResponse=await activeCall;assert.equal(activeResponse.status,200);assert.ok(!(await activeResponse.json()).result.isError);
+// Deliberate concurrent incoming requests: no active session can be reclaimed.
+const concurrent=[slots[0],slots[2],slots[3],fifth];
+held=0;hold=new Promise(resolve=>release=resolve);
+const calls=concurrent.map((id,i)=>request('good',rpc(30+i,'tools/call',{name:'list_processes',arguments:{}}),id));await awaitHeld(4);
+assert.equal((await request('good',init)).status,429);
+hold=null;release();for(const pending of calls){const result=await pending;assert.equal(result.status,200);assert.ok(!(await result.json()).result.isError)}
+// Exercise >4 initializes and explicit session expiry without waiting 5 minutes.
+// Test-only manipulation of the transpiled JS private Map changes the clock anchor, not production.
+const seenBefore=enqueues;const latest=await initialize();const newest=await initialize();
+const replay=rpc(32,'tools/call',{name:'list_processes',arguments:{}});
+r=await request('good',replay,newest);assert.equal(r.status,200);assert.ok(!(await r.json()).result.isError);
+r=await request('good',replay,newest);assert.equal(r.status,200);assert.ok(!(await r.json()).result.isError);assert.equal(enqueues,seenBefore+1);
+transport.sessions.get(newest).seen=Date.now()-300001;
+assert.equal((await request('good',rpc(34,'tools/list'),newest)).status,404);
+assert.equal((await request('good',rpc(35,'tools/list'),latest)).status,200);
+assert.equal((await request('othergrant',rpc(36,'tools/list'),other)).status,200);
+console.log('SESSION_LRU PASS: repeated initializes, same-grant LRU, active call preserved, all-active rejection, cross-owner/other-grant isolation, stale reinitialization, idle TTL, replay once.');
 console.log('PUBLIC_MCP_PROTOCOL PASS: discovery challenge, resource+scope, origin, SDK initialize/list/call, explicit device, cross-owner, idempotency, wrong args/tool, revocation, GET/DELETE.');
 }finally{await transport.close();await new Promise(resolve=>server.close(resolve))}
