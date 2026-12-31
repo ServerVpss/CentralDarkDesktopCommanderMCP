@@ -70,8 +70,16 @@ export class CommanderResourceOAuth {
   const now=this.now();for(const [k,v] of this.flows)if(v.expires<=now)this.flows.delete(k);
   for(const [k,v] of this.consents)if(v.expires<=now)this.consents.delete(k);
  }
- private returnClient(res:ServerResponse,flow:ExternalFlow,value:{code:string}|{error:string}):void {
-  const url=new URL(REDIRECT);url.search=new URLSearchParams({...value,state:flow.state,iss:this.options.publicOrigin}).toString();redirect(res,url.href);
+ private returnClient(res:ServerResponse,flow:ExternalFlow,value:{code:string}|{error:string},formComplete=false):void {
+  const url=new URL(REDIRECT);url.search=new URLSearchParams({...value,state:flow.state,iss:this.options.publicOrigin}).toString();
+  if(!formComplete){redirect(res,url.href);return;}
+  // End the same-origin form POST before navigating to the exact registered client callback.
+  // Chromium can block external redirect chains under form-action 'self'. Keep the policy intact.
+  const target=esc(url.href);
+  headers(res);res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+  res.setHeader('X-Frame-Options','DENY');
+  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url='+target+'"><title>CentralDark Commander</title><p>Retornando ao ChatGPT.</p><a rel="noreferrer" href="'+target+'">Continuar para ChatGPT</a></html>');
  }
  private async checkClient():Promise<boolean>{
   try{
@@ -175,12 +183,12 @@ export class CommanderResourceOAuth {
     json(res,403,{error:'invalid_consent'});return true;
    }
    this.consents.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
-   if(p.get('decision')!=='allow'||!c.devices.some(x=>x.id===p.get('device'))){this.returnClient(res,c.flow,{error:'access_denied'});return true;}
+   if(p.get('decision')!=='allow'||!c.devices.some(x=>x.id===p.get('device'))){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
    const code=random(),grantId=randomUUID();
    const r=await this.admin.rpc('mcp_commander_oauth_issue',{p_user:c.user,p_session:c.session,p_upstream_client:this.options.upstreamClientId,p_device:p.get('device'),
     p_id:grantId,p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_redirect:REDIRECT,p_code_digest:digest(code),p_challenge:c.flow.challenge});
-   if(r.error||r.data!==grantId){this.returnClient(res,c.flow,{error:'access_denied'});return true;}
-   this.returnClient(res,c.flow,{code});return true;
+   if(r.error||r.data!==grantId){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+   this.returnClient(res,c.flow,{code},true);return true;
   }
   const p=await form(req);
   if(!p||p.get('client_id')!==CLIENT||req.headers.authorization||p.has('client_secret')||p.has('client_assertion')){

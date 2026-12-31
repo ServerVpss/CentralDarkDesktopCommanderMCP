@@ -41,7 +41,7 @@ try{
  const ticket=html.match(/name="ticket" value="([^"]+)"/)[1],csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
  r=await post('/authorize',{ticket,csrf:'invalid',device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,403);
  r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:'null',Cookie:cookie});assert.equal(r.status,403);
- r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,303);loc=new URL(r.headers.get('location'));assert.equal(loc.origin,'https://chatgpt.com');assert.equal(loc.searchParams.get('iss'),origin);assert.equal(loc.searchParams.get('state'),params.state);
+ r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:origin,Cookie:cookie});assert.equal(r.status,200);assert.equal(r.headers.get('referrer-policy'),'no-referrer');assert.ok(r.headers.get('content-security-policy').includes("form-action 'none'"));const completed=await r.text();assert.ok(completed.includes('http-equiv="refresh"'));const exact=completed.match(/href="([^"]+)"/)[1].replaceAll('&amp;','&');loc=new URL(exact);assert.equal(loc.origin,'https://chatgpt.com');assert.equal(loc.searchParams.get('iss'),origin);assert.equal(loc.searchParams.get('state'),params.state);
  const code=loc.searchParams.get('code');assert.ok(code);assert.notEqual(code,jwt);assert.equal(grant.p_code_digest,hash(code));
  const exchange={grant_type:'authorization_code',client_id:client,redirect_uri:redirect,resource,code,code_verifier:verifier};
  r=await post('/token',{...exchange,resource:'https://other.invalid'});assert.equal(r.status,400);
