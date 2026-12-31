@@ -45,7 +45,7 @@ async function runServer() {
     }
 
     if (process.argv[2] === 'remote-http') {
-      const backend = new RemoteHttpBackend({nativeMotorManifestSha256:'2eb45353e94fb85e13029975e02b81968fb7cc6271e6c9b0ea9cb5eabdd8c441'});
+      const backend = new RemoteHttpBackend({nativeMotorManifestSha256:'bd500c9619d2a0bd032981dbcac2b6efbfb744d177dd75d7edc9fa3dc3e81e2f'});
       backend.listen(Number(process.env.COMMANDERMCP_HTTP_PORT || 9100), process.env.COMMANDERMCP_HTTP_HOST || '0.0.0.0');
       logToStderr('info', 'CentralDark remote HTTP backend listening');
       return;
