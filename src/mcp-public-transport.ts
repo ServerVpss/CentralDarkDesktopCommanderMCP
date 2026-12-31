@@ -98,7 +98,7 @@ if(server instanceof Server){
   if(!exact){
    if(request.params.name===TOOL){
     const args=request.params.arguments??{};
-    if(Object.keys(args).length!==0||request.params._meta)return {isError:true,content:[{type:'text',text:'Argumentos inválidos.'}]};
+    if(Object.keys(args).length!==0)return {isError:true,content:[{type:'text',text:'Argumentos inválidos.'}]};
     return await legacyCall(args,extra) as CallToolResult;
    }
    if(DESCRIPTORS.some((t:any)=>t.name===request.params.name)&&await stepUp(token)){
@@ -106,7 +106,8 @@ if(server instanceof Server){
    }
    return {isError:true,content:[{type:'text',text:'Ferramenta não autorizada.'}]};
   }
-  if(request.params._meta)return {isError:true,content:[{type:'text',text:'Metadados inválidos.'}]};
+  // MCP protocol metadata is not tool arguments or authorization. The SDK validates its
+  // envelope; only name/arguments reach the exact gate, with auth from verified transport context.
   return await exactTools.call(token,s.p,s.id,id,request.params.name,request.params.arguments??{}) as CallToolResult;
  });
 }else server.registerTool(TOOL,{title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:z.object({}).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:{securitySchemes:authDescriptor(SCOPE)}},legacyCall);

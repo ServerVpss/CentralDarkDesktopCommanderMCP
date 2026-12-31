@@ -13,12 +13,12 @@ try{
  r=await request(rpc(2,'tools/list'),sess);const tools=(await r.json()).result.tools;assert.equal(tools.length,24);assert.equal(new Set(tools.map(t=>t.name)).size,24);
  assert.ok(!tools.some(t=>['notepad_search_context','give_feedback_to_desktop_commander'].includes(t.name)));
  for(const t of tools){const scope=t.name==='list_processes'?'mcp.read':'mcp.tools';assert.deepEqual(t._meta.securitySchemes,[{type:'oauth2',scopes:[scope]}]);assert.equal(t.inputSchema.type,'object');}
- for(const t of tools.filter(t=>t.name!=='list_processes')){r=await request(rpc(3,'tools/call',{name:t.name,arguments:{}}),sess);const b=(await r.json()).result;assert.equal(b.isError,true,t.name);assert.match(b._meta['mcp/www_authenticate'][0],/error="insufficient_scope".*scope="mcp.tools"/);}
+ for(const t of tools.filter(t=>t.name!=='list_processes')){r=await request(rpc(3,'tools/call',{name:t.name,arguments:{},_meta:{progressToken:'legacy',scope:'mcp.tools',deviceId:'foreign'}}),sess);const b=(await r.json()).result;assert.equal(b.isError,true,t.name);assert.match(b._meta['mcp/www_authenticate'][0],/error="insufficient_scope".*scope="mcp.tools"/);}
  assert.equal(enqueues,0);assert.equal(exactCalls,0);
- r=await request(rpc(4,'tools/call',{name:'list_processes',arguments:{}}),sess);assert.equal((await r.json()).result.isError,undefined);assert.equal(enqueues,1);assert.equal(exactCalls,0);
+ r=await request(rpc(4,'tools/call',{name:'list_processes',arguments:{},_meta:{progressToken:'legacy',scope:'mcp.tools'}}),sess);assert.equal((await r.json()).result.isError,undefined);assert.equal(enqueues,1);assert.equal(exactCalls,0);
  ready=false;r=await request(rpc(5,'tools/list'),sess);assert.deepEqual((await r.json()).result.tools.map(t=>t.name),['list_processes']);
  r=await request(rpc(6,'tools/call',{name:'read_file',arguments:{path:'fixture'}}),sess);const denied=(await r.json()).result;assert.equal(denied.isError,true);assert.equal(denied._meta,undefined);assert.equal(enqueues,1);assert.equal(exactCalls,0);
  active=false;r=await request(rpc(7,'tools/list'),sess);assert.equal(r.status,401);
- console.log('C13_1_LEGACY_STEPUP_PASS 24 descriptors with per-tool metadata, 23 new tools challenge only, zero new enqueue/exact calls, legacy list_processes unchanged, readiness/revocation denial');
+ console.log('C13_1_LEGACY_STEPUP_PASS 24 descriptors with per-tool metadata, 23 new tools challenge only, zero new enqueue/exact calls, legacy list_processes accepts protocol metadata but retains scope, readiness/revocation denial');
 }finally{await transport.close();await new Promise(r=>server.close(r))}
 

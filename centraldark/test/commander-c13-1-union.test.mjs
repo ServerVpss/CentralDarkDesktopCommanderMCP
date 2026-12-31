@@ -49,10 +49,16 @@ try{
  r=await rpc(token,{jsonrpc:'2.0',method:'notifications/initialized'},sess);assert.equal(r.status,202);
  r=await rpc(token,{jsonrpc:'2.0',id:2,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools.map(t=>t.name),['get_config']);
  nativeReady=false;r=await rpc(token,{jsonrpc:'2.0',id:3,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools,[]);nativeReady=true;
- const call={jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'get_config',arguments:{}}};
+ const call={jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'get_config',arguments:{},_meta:{progressToken:'fixture-progress', 'openai/sessionId':'fixture-client-session',authInfo:{token:'forged',scope:'mcp.read'},deviceId:'foreign',origin:'ui'}}};
  r=await rpc(token,call,sess);let result=await r.json();assert.equal(JSON.parse(result.result.content[0].text).result.fixture,true);assert.ok(resultPolls>=2);assert.equal(requestMap.size,1);
  r=await rpc(token,call,sess);result=await r.json();assert.equal(JSON.parse(result.result.content[0].text).result.fixture,true);assert.equal(requestMap.size,1);
  for(const name of ['notepad_search_context','give_feedback_to_desktop_commander','start_process']){r=await rpc(token,{jsonrpc:'2.0',id:5,method:'tools/call',params:{name,arguments:{}}},sess);result=await r.json();assert.ok(result.error||result.result.isError)}
+ assert.equal(requestMap.size,1);
+ // Protocol metadata is ignored; actual tool args remain strict and never reach reserve.
+ for(const args of [{_meta:{origin:'ui'}},{origin:'llm'},{deviceId:'forged'}]){
+  r=await rpc(token,{...call,id:55,params:{...call.params,arguments:args}},sess);result=await r.json();assert.ok(result.error||result.result.isError);
+ }
+ r=await rpc(token,{...call,id:56,params:{...call.params,_meta:'bad'}},sess);result=await r.json();assert.ok(result.error||result.result?.isError);
  assert.equal(requestMap.size,1);
  autoComplete=false;done=false;clockOffset=-18000;
  const timeoutCall={...call,id:6};let started=Date.now();r=await rpc(token,timeoutCall,sess);result=await r.json();assert.equal(result.result.isError,true);assert.equal(JSON.parse(result.result.content[0].text).status,'confirmation_deadline');assert.ok(Date.now()-started>=1000&&Date.now()-started<6000);assert.equal(requestMap.size,2);
@@ -62,6 +68,6 @@ try{
  hangResult=false;done=true;r=await rpc(token,hungCall,sess);result=await r.json();assert.equal(JSON.parse(result.result.content[0].text).result.fixture,true);assert.equal(requestMap.size,4);
 
  r=await post('/token/revoke',{client_id:client,token:tokens.refresh_token});assert.equal(r.status,200);r=await rpc(token,call,sess);assert.equal(r.status,401);
- console.log('C13_EXACT_HTTP_E2E_PASS: one consent, native pending->approved, one grant, PKCE, silent token refresh, SDK list/call, native readiness, same-request native receipt, deadline denial, no duplicate reservation, native denial, hung RPC deadline, mcp.tools challenge, projected receipt, forbidden tools, revoke');
+ console.log('C13_EXACT_HTTP_E2E_PASS: one consent, native pending->approved, one grant, PKCE, silent token refresh, SDK list/call, native readiness, same-request native receipt, deadline denial, no duplicate reservation, native denial, hung RPC deadline, MCP params._meta accepted/ignored, malformed metadata and strict arguments denied, mcp.tools challenge, projected receipt, forbidden tools, revoke');
 }finally{await transport.close();await new Promise(r=>server.close(r))}
 
