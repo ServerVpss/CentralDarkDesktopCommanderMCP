@@ -1476,3 +1476,44 @@ FIXED_POINT: false
 
 
 **Contraprova posterior — 2027-01-01, CI oficial do commit `37227930abd2d9aaee8a05be2649fae02d33b021`:** [CentralDark remote package #95](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53130241700/job/164524868067) e [Codespell #161](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53130241698) concluídos com sucesso. O runner Ubuntu 26.04 confirmou `ID_REALPATH=/usr/lib/cargo/bin/coreutils/id` e `CI_NATIVE_TEST_BINARY=/usr/bin/gnutrue`; teste 77 aprovado, 150 testes aprovados, 0 falhas e 3 pulados. Compilação, ajuda CLI, pacote Linux e assinatura passaram, incluindo rejeição da assinatura após modificar o manifesto de teste. Confirma-se a causa do caminho não canônico sem relaxar a proteção do executor. O filtro de tags permanece validado nos sete casos locais, sem nova publicação de tag para ensaio. STATUS atualizado: CI_APROVADO; último PASS: pacote oficial #95. NEXT_CURSOR: integração das frentes existentes e prova autorizada em produção; FIXED_POINT global permanece false. Esta confirmação complementa o RASTRO de 29 campos acima, sem alterar o recibo histórico de bancada.
+
+
+## RASTRO — 2027-01-01 — revisão e preservação da integração de clientes MCP
+
+```yaml
+MISSION_ID: "CD-COMMANDER-NATIVE-PERMISSIONS-20270101"
+CHECKPOINT_ID: "checkpoint/README.md"
+DELTA_ID: "preserve-opencode-cimd-and-review-integration"
+FINDING_ID: "PR-8-main-cimd-convergence"
+DATA_ISO: "2027-01-01T11:21:58Z"
+AGENTE: "SOL / integrador por ordem do CHEFE"
+OWNER: "CentralDarkDesktopCommanderMCP"
+REPO: "ServerVpss/CentralDarkDesktopCommanderMCP"
+BRANCH: "main"
+MAIN_SHA: "1605754a281d9aafdb79236d81a0b0cb01c4af03"
+HEAD_SHA: "c9940f2c13ebb082a1a784f4486615c2219dea71"
+BLOB_SHA: "05a4d3f3624e1c881a89505da35b8251ee4ad901"
+ARQUIVO: "checkpoint/README.md; PR 8"
+LINHA: "append"
+DESCOBERTA: "OpenCode publicou nove arquivos na branch existente; PR 8 criada em rascunho e conferida; GitHub informa mergeable=false."
+HIPOTESE: "A convergencia exige conservar os deltas de acesso continuo e de clientes externos em tres arquivos compartilhados, alem da ordem das migrations."
+CAUSA: "As branches divergem a partir de 8666f642; a migration CIMD verifica a definicao anterior de mcp_commander_toolset_prepare, que a migration de acesso continuo modifica. A aplicacao conjunta precisa de nova prova."
+BASELINE_T0: "MAIN 1605754a; pacote oficial #95 verde na revisao 37227930; Contabo alpha.3 no ultimo estado provado; runtime atual nao reconsultado."
+MENOR_DELTA: "PR 8 na branch existente e registro de continuidade; sem promover codigo nao reconciliado nem criar branch paralela."
+TESTE: "GitHub confirma nove caminhos da PR, HEAD exata, rascunho e mergeable=false. Sem CI integrado ou teste de migration conjunta nesta etapa."
+RESULTADO_T1: "Fonte do OpenCode preservada no GitHub; trabalho DOT e teste anterior preservados na MAIN; integracao funcional e deploy pendentes."
+CONTRAPROVA: "Releitura de MAIN, checkpoint, PR 8 e lista completa de arquivos pelo conector oficial GitHub."
+EVIDENCIA_SHA256: "PENDENTE (sem hash SHA256 de recibo novo; referencias Git imutaveis abaixo)"
+RECIBO: "PR 8 / c9940f2c13ebb082a1a784f4486615c2219dea71 / CI 53130241700."
+STATUS: "FONTE_PRESERVADA_INTEGRACAO_PENDENTE"
+DEPENDENCIAS: "Reconciliar tres arquivos compartilhados; validar migrations juntas, origem segura dos metadados externos, identidade e limites de cada cliente. Acesso remoto VPS bloqueado nesta rodada; nao contornar."
+ULTIMO_PASS: "CI oficial #95: 150 aprovados, zero falhas, tres skips; preservacao anterior dos 14 arquivos do DOT."
+NEXT_CURSOR: "Integrar PR 8 preservando ambos os deltas; testar a arvore resultante e migrations isoladas; publicar pelo fluxo autorizado e comprovar efeitos reais."
+FIXED_POINT: false
+```
+
+[PR #8 — integração no ramo existente](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/8) · [Fonte OpenCode](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/c9940f2c13ebb082a1a784f4486615c2219dea71) · [Último CI comprovado](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53130241700).
+
+Arquivos compartilhados a reconciliar: `src/commander-native-readiness.ts`, `src/commander-oauth-consent-html.ts`, `src/commander-resource-oauth.ts`. Preservar perfil Linux v3, escolhas explícitas do proprietário e identidade de cliente. Validar conjuntamente as migrations `20270101095726_commander_persistent_scoped_effect.sql` e `20270101120000_commander_oauth_cimd_clients.sql`; a primeira muda uma função cuja definição anterior é exigida pela segunda. Não remover as verificações de integridade para conseguir uma passagem. Validar destinos e limites da obtenção de metadados de clientes externos antes de ativar o candidato.
+
+Nenhum arquivo local não publicado foi presumido salvo. Nenhum serviço, banco, instalação, credencial, pareamento ou permissão real foi alterado nesta etapa. A publicação da fonte não equivale à ativação em produção.
