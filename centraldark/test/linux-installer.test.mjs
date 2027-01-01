@@ -55,7 +55,7 @@ import { spawnSync } from "node:child_process";
 const quote=x=>"'"+x.replaceAll("'","'\\''")+"'";
 const runCommand=(file,args,options={})=>spawnSync(file,args,{encoding:"utf8",timeout:30000,...options});
 const canRun=process.platform==="linux"&&runCommand("sh",["-c","command -v script && command -v openssl && command -v tar && command -v sha256sum"]).status===0;
-function menuFixture(t){
+function menuFixture(t,withoutPython=false){
   const root=mkdtempSync(join(tmpdir(),"centraldark installer menu "));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const bin=join(root,"bin"),home=join(root,"home"),data=join(root,"data"),stateHome=join(root,"state"),config=join(root,"config"),releases=join(root,"releases");
@@ -87,6 +87,7 @@ while (($#)); do case "$1" in https://*) url="$1";; -o) shift; out="$1";; esac; 
 [[ "$url" == https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/download/v* && -n "$out" ]] || exit 91
 echo "curl" >> "$CD_TEST_LOG"; cp "$CD_TEST_RELEASES/\${url##*/}" "$out"`);
   executable("npm",`echo npm >> "$CD_TEST_LOG"`);
+  if(withoutPython)executable("python3","exit 127");
   const privateKey=join(root,"test-private.pem"),publicKey=join(root,"test-public.pem");
   assert.equal(runCommand("openssl",["genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",privateKey]).status,0);
   assert.equal(runCommand("openssl",["pkey","-in",privateKey,"-pubout","-out",publicKey]).status,0);
@@ -112,7 +113,47 @@ acquire:async()=>{if(process.env.CD_TEST_LOCKED==="1")throw Error("fixture locke
   function run(args=[],extra={}){return runCommand("bash",[script,"--node",node,...args],{env:{...env,...extra},cwd:home,input:""})}
   function pty(args=[],choice="",pipe=false,extra={}){
     const argumentString=["--node",node,...args].map(quote).join(" ");
-    const cmd=pipe?"cat "+quote(script)+" | bash -s -- "+argumentString:"bash "+quote(script)+" "+argumentString;
+    const stty=extra.CD_TEST_TTY_SIZE==="wide"?"stty rows 40 cols 100; ":extra.CD_TEST_TTY_SIZE==="narrow"?"stty rows 14 cols 40; ":"";
+    const cmd=stty+(pipe?"cat "+quote(script)+" | bash -s -- "+argumentString:"bash "+quote(script)+" "+argumentString);
+    if(extra.CD_TEST_TTY_SIZE){
+      // Real PTY: wait for the visible menu, then send exact bytes; stdin EOF
+      // must not be confused with a user's lone Esc or q.
+      const driver=`import os,pty,termios,fcntl,struct,select,time,signal,sys
+cmd,cols,rows=sys.argv[1:]; keys=sys.stdin.buffer.read()
+pid,fd=pty.fork()
+if pid==0: os.execl("/bin/bash","bash","-c",cmd)
+fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack("HHHH",int(rows),int(cols),0,0))
+out=b"";sent=False;resized=False;end=time.monotonic()+8
+try:
+  while time.monotonic()<end:
+    if select.select([fd],[],[],.05)[0]:
+      try: chunk=os.read(fd,65536)
+      except OSError: break
+      if not chunk: break
+      out+=chunk
+      if os.environ.get("CD_TEST_RESIZE")=="1" and not resized and b"\\x1b[?1049h" in out:
+        fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack("HHHH",14,40,0,0));resized=True
+      ready=(b"Escolha uma op" in out) if os.environ.get("CD_TEST_RESIZE")=="1" else (b"\\x1b[?1049h" in out or b"Escolha uma op" in out)
+      if not sent and ready:
+        os.write(fd,keys);sent=True
+    if len(out)>250000: raise RuntimeError("fixture output cap")
+  else: raise RuntimeError("fixture timeout")
+  _,status=os.waitpid(pid,0)
+  sys.stdout.buffer.write(out)
+  code=os.waitstatus_to_exitcode(status);sys.exit(code if code>=0 else 128-code)
+except BaseException as err:
+  if isinstance(err,SystemExit): raise
+  try: os.killpg(pid,signal.SIGTERM)
+  except ProcessLookupError: pass
+  try: os.waitpid(pid,0)
+  except ChildProcessError: pass
+  sys.stdout.buffer.write(out[-2000:])
+  print(str(err),file=sys.stderr);sys.exit(99)
+finally: os.close(fd)
+`;
+      const dim=extra.CD_TEST_TTY_SIZE==="wide"?["100","40"]:["40","14"];
+      return runCommand(pythonPath,["-c",driver,cmd,...dim],{env:{...env,...extra},cwd:home,input:choice});
+    }
     return runCommand("script",["-qefc",cmd,"/dev/null"],{env:{...env,...extra},cwd:home,input:choice});
   }
   const actions=()=>readFileSync(log,"utf8"),clear=()=>writeFileSync(log,"");
@@ -133,7 +174,7 @@ test("signed clean install, native PTY menu, pipe/no-color/noninteractive and ex
   assert.ok(existsSync(f.state)&&existsSync(f.unit));const saved=readFileSync(f.state);
   assert.match(f.actions(),/cli --enroll/);assert.equal((f.actions().match(/^curl$/gm)||[]).length,3);f.clear();
   r=f.pty([],"0\n");assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/CENTRALDARK  \/  DESKTOP COMMANDER MCP/);assert.match(r.stdout,/\x1b\[38;5;220m/);
-  assert.match(r.stdout,/PERSISTENTE/);assert.match(r.stdout,/Serviço: ATIVO/);
+  assert.match(r.stdout,/SALVO/);assert.match(r.stdout,/Agente: ATIVO/);
   r=f.pty([],"0\n",true,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Escolha uma opção/);assert.doesNotMatch(r.stdout,/\x1b\[38;5;220m/);
   r=f.run();assert.equal(r.status,0);assert.match(r.stdout,/Terminal não interativo/);assert.equal(f.actions(),"");assert.deepEqual(readFileSync(f.state),saved);
   r=f.run(["--enroll"]);assert.equal(r.status,1);assert.match(r.stderr,/sessão local/);assert.equal(f.actions(),"");
@@ -185,7 +226,7 @@ test("configured owner path is absolute and rejects a child symlink escape befor
 test("root default selector is explicit, no-tty and cancellation never start or download", {skip:!canRun},t=>{
   const f=menuFixture(t);f.render("1.2.3");
   let r=f.run([],{CD_TEST_UID:"0"});assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stderr,/Terminal root não interativo/);
-  r=f.pty([],"0\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/escolher usuário/);assert.match(r.stdout,/Usar root explicitamente/);
+  r=f.pty([],"0\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/escolher usuário/);assert.match(r.stdout,/Administrador \(root\)/);
   r=f.pty([],"2\nnão\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Confirme root/);
   r=f.run(["--user"],{CD_TEST_UID:"0"});assert.equal(r.status,2);assert.match(r.stderr,/sem sudo/);
   assert.equal(f.actions(),"");assert.ok(!existsSync(f.state));
@@ -196,10 +237,10 @@ test("root active other user preserves binding, offers read-only status/check an
   mkdirSync(dirname(state),{recursive:true});writeFileSync(state,"fixture state",{mode:0o600});
   const extra={CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1"};
   let r=f.pty([],"0\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);
-  assert.match(r.stdout,/execução sob fixture/);assert.match(r.stdout,/Arquivo de vínculo local do usuário encontrado/);
-  assert.match(r.stdout,/transição controlada/);assert.doesNotMatch(r.stdout,/Usar root explicitamente/);
+  assert.match(r.stdout,/execução · usuário fixture/);assert.match(r.stdout,/Vínculo salvo/);
+  assert.match(r.stdout,/transição autorizada/);assert.doesNotMatch(r.stdout,/Administrador \(root\)/);
   r=f.pty([],"1\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/runuser -u fixture -- .*\/bin\/bash -s -- --user .*--status/);
-  f.clear();r=f.pty([],"2\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/runuser -u fixture -- .*--check/);
+  f.clear();r=f.pty([],"2\n",false,extra);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.match(f.actions(),/runuser -u fixture -- .*--check/);
   assert.doesNotMatch(f.actions(),/curl|npm|systemctl|--enroll|--resume/);assert.equal(readFileSync(state,"utf8"),"fixture state");
 });
 test("root clean selected nonroot passes downloaded bytes without shell interpolation", {skip:!canRun},t=>{
@@ -230,4 +271,50 @@ test("root clean explicitly confirmed mode reuses signed install under root iden
   assert.match(unit,/^User=root$/m);assert.match(unit,/^Group=root$/m);
   assert.ok(existsSync(join(lib,"centraldark","desktop-commander-device.json")));
   assert.ok(!existsSync(f.state));
+});
+
+const pythonPath=runCommand("sh",["-c","command -v python3"]).stdout?.trim();
+const pythonAvailable=Boolean(pythonPath);
+test("shared visual menu restores tty and selects only on confirm, arrows wrap/numeric/escape", {skip:!canRun||!pythonAvailable},t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  let r=f.pty([],"\n");assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));f.clear();
+  const wide={CD_TEST_TTY_SIZE:"wide"};
+  r=f.pty([],"\x1b[B\n",false,wide);assert.equal(r.status,0,((r.stdout+r.stderr).slice(-2000)).slice(-2000));
+  assert.match(r.stdout,/\x1b\[\?1049h/);assert.match(r.stdout,/\x1b\[\?1049l/);
+  assert.match(r.stdout,/\x1b\[\?25h/);assert.match(r.stdout,/\x1b\[\?2026h/);
+  assert.match(r.stdout,/CENTRALDARK  \/  DESKTOP COMMANDER MCP/);
+  assert.match(r.stdout,/ESTADO LOCAL/);assert.match(r.stdout,/AÇÕES/);
+  assert.equal(f.actions(),"cli --check\n");f.clear();
+  r=f.pty([],"\x1b[A\n",false,wide);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.equal(f.actions(),"");
+  r=f.pty([],"2\n",false,wide);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.equal(f.actions(),"cli --check\n");f.clear();
+  for(const input of ["\x1b[1;2A\n","\x1b[1;5A\n","\x1b[15~\n","\x1b[1;5\n","\x1b[200~5\n\x1b[201~"]){
+    r=f.pty([],input,false,wide);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));
+    assert.match(r.stdout,/\x1b\[\?1049l/);assert.equal(f.actions(),"");
+  }
+
+  for(const input of ["q","\x1b","2q"]){
+    r=f.pty([],input,false,wide);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));
+    assert.match(r.stdout,/\x1b\[\?1049l/);assert.equal(f.actions(),"");
+  }
+  r=f.pty([],"0\n",true,{...wide,NO_COLOR:"1"});assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.doesNotMatch(r.stdout,/\x1b\[/);assert.equal(f.actions(),"");
+  r=f.pty([],"0\n",false,{CD_TEST_TTY_SIZE:"narrow"});assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.doesNotMatch(r.stdout,/\x1b\[\?1049h/);assert.match(r.stdout,/Escolha uma opção/);assert.equal(f.actions(),"");
+  r=f.pty([],"0\n",false,{...wide,TERM:"dumb"});assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.doesNotMatch(r.stdout,/\x1b\[/);assert.equal(f.actions(),"");
+  r=f.pty([],"0\n",false,{...wide,CD_TEST_RESIZE:"1"});assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.match(r.stdout,/\x1b\[\?1049l/);assert.match(r.stdout,/Escolha uma opção/);assert.equal(f.actions(),"");
+  r=f.pty([],"\x03",false,wide);assert.ok([0,130].includes(r.status),(r.stdout+r.stderr).slice(-2000));assert.match(r.stdout,/\x1b\[\?1049l/);assert.match(r.stdout,/\x1b\[\?25h/);assert.equal(f.actions(),"");
+});
+test("root visual menu active foreign user retains only status/check actions", {skip:!canRun||!pythonAvailable},t=>{
+  const f=menuFixture(t);f.render("1.2.3");
+  const extra={CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1",CD_TEST_TTY_SIZE:"wide"};
+  let r=f.pty([],"q",false,extra);assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));
+  assert.match(r.stdout,/ESTADO LOCAL/);assert.match(r.stdout,/AÇÕES/);assert.match(r.stdout,/Estado do agente/);
+  assert.doesNotMatch(r.stdout,/Administrador \(root\)/);assert.equal(f.actions(),"");
+  r=f.pty([],"\x1b[B\n",false,extra);assert.equal(r.status,0,((r.stdout+r.stderr).slice(-2000)).slice(-2000));assert.match(f.actions(),/runuser -u fixture -- .*--check/);
+  assert.doesNotMatch(f.actions(),/curl|npm|systemctl|--enroll|--resume/);
+});
+
+test("Python unavailable keeps the same safe static menu and no actions on exit", {skip:!canRun||!pythonAvailable},t=>{
+  const f=menuFixture(t,true);f.render("1.2.3");
+  const r=f.pty([],"0\n",false,{CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1",CD_TEST_TTY_SIZE:"wide"});
+  assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.doesNotMatch(r.stdout,/\x1b\[\?1049h/);
+  assert.match(r.stdout,/Estado do agente/);assert.match(r.stdout,/Escolha uma opção/);assert.equal(f.actions(),"");
 });

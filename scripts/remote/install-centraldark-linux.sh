@@ -78,6 +78,203 @@ resolve_owned_path() {
 }
 command -v realpath >/dev/null || { echo "Não foi possível resolver os caminhos locais com segurança." >&2; exit 1; }
 path_error() { echo "Caminho local inválido ou fora do diretório autorizado. Nenhum arquivo alterado." >&2; exit 1; }
+# Shared visual menu only. The parent Bash still owns every action and guard.
+# Pure renderer adapted from the owner's RDC Manager / Experimento-Aranha:
+# row_updates, ease_cubic, blend_rgb, animated_rule and alternate-screen lifecycle.
+choose_menu() {
+  local fd="$1" title="$2" status="$3" result="" item
+  shift 3
+  MENU_CHOICE=""
+  if [[ -n "$fd" && -t "$fd" && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]] && command -v python3 >/dev/null; then
+    result="$(python3 -I -B - "$title" "$status" "$@" <<'PY_CENTRALDARK_MENU'
+import os, sys, time, select, signal, termios, tty, textwrap
+
+ESC = "\x1b["
+GOLD, WHITE, GREY, GREEN, RED, DARK = "251;191;36","229;231;235","156;163;175","52;211;153","248;113;113","17;24;39"
+
+def clean(s):
+    return "".join(c for c in str(s) if c.isprintable() and c not in "\x1b\x7f")
+
+def color(s, rgb):
+    return ESC+"38;2;"+rgb+"m"+s+ESC+"0m"
+
+def row_updates(previous, rows, synchronized=True):
+    chunks=[]
+    for i in range(max(len(previous),len(rows))):
+        before=previous[i] if i<len(previous) else None
+        after=rows[i] if i<len(rows) else ""
+        if before!=after:
+            chunks.append(ESC+f"{i+1};1H"+ESC+"0m"+after+ESC+"0m"+ESC+"K")
+    if not chunks: return ""
+    payload="".join(chunks)
+    return ESC+"?2026h"+payload+ESC+"?2026l" if synchronized else payload
+
+def ease_cubic(value):
+    x=max(0.0,min(1.0,value))
+    return 4*x*x*x if x<.5 else 1-((-2*x+2)**3)/2
+
+def blend_rgb(start,end,amount):
+    amount=max(0.0,min(1.0,amount))
+    a,b=tuple(map(int,start.split(";"))),tuple(map(int,end.split(";")))
+    return ";".join(str(round(x+(y-x)*amount)) for x,y in zip(a,b))
+
+def animated_rule(length,now):
+    length=max(0,length)
+    if not length: return ""
+    rail=GOLD
+    position=(now*18)%length
+    center=int(position)
+    pieces=[]; previous_index=0
+    for cell_index in range(max(0,center-4),min(length,center+5)):
+        intensity=ease_cubic(max(0.0,1.0-abs(cell_index-position)/4.5))
+        rgb=blend_rgb(rail,"255;255;255",intensity)
+        if cell_index>previous_index:
+            pieces.append(color("─"*(cell_index-previous_index),rail))
+        pieces.append(color("─",rgb))
+        previous_index=cell_index+1
+    if length>previous_index:
+        pieces.append(color("─"*(length-previous_index),rail))
+    return "".join(pieces)
+
+def render(title,status,options,index,width,height,now):
+    if width<48 or height<12: return None
+    width=min(width-1,78)
+    inner=width-4
+    def frame(s="",rgb=WHITE,selected=False):
+        s=clean(s)[:inner].ljust(inner)
+        if selected:
+            body=ESC+"48;2;"+GOLD+"m"+ESC+"38;2;"+DARK+"m"+" "+s+" "+ESC+"0m"
+        else:
+            body=color(" "+s+" ",rgb)
+        return color("│",GOLD)+body+color("│",GOLD)
+    def rule(left,right):
+        return color(left,GOLD)+animated_rule(width-2,now)+color(right,GOLD)
+    def lines(text):
+        for raw in text.splitlines():
+            yield from textwrap.wrap(clean(raw),inner,break_long_words=True,break_on_hyphens=False) or [""]
+    def tone(text):
+        # Only actual state text, not an invented online/readiness indicator.
+        if "Vínculo: SALVO" in text or "Agente: ATIVO" in text or "Agente em execução" in text: return GREEN
+        if "FALHOU" in text: return RED
+        if "NÃO" in text or "não" in text or "transição" in text or "preservado" in text: return GOLD
+        return GREY
+    out=[rule("┌","┐"),frame("CENTRALDARK  /  DESKTOP COMMANDER MCP",GOLD),
+         frame(title,WHITE),rule("└","┘"),
+         rule("┌","┐"),frame("ESTADO LOCAL",GOLD)]
+    out.extend(frame(line,tone(line)) for line in lines(status))
+    out.extend([rule("└","┘"),rule("┌","┐"),frame("AÇÕES",GOLD)])
+    for i,(key,label) in enumerate(options):
+        text=("▶ " if i==index else "  ")+key+". "+label
+        wrapped=list(lines(text))
+        out.extend(frame(line,WHITE,selected=i==index) for line in wrapped)
+    out.extend([frame("↑ ↓  selecionar   Enter  confirmar   q/Esc  sair",GREY),rule("└","┘")])
+    # Do not hide actionable rows or activate a choice that is off-screen.
+    return out if len(out)<height else None
+
+def read_escape(fd):
+    # Consume the whole CSI/SS3 sequence, never replay its digits as shortcuts.
+    # A lone escape cancels; incomplete/oversized sequences cancel safely.
+    if not select.select([fd],[],[],.06)[0]: return "cancel"
+    first=os.read(fd,1)
+    if first not in (b"[",b"O"): return "cancel"
+    seq=first
+    deadline=time.monotonic()+.18
+    for _ in range(16):
+        left=deadline-time.monotonic()
+        if left<=0 or not select.select([fd],[],[],left)[0]: return "cancel"
+        char=os.read(fd,1)
+        if not char or not 0x20<=char[0]<=0x7e: return "cancel"
+        seq+=char
+        if 0x40<=char[0]<=0x7e:
+            if seq in (b"[A",b"OA"): return "up"
+            if seq in (b"[B",b"OB"): return "down"
+            # Bracketed paste is not a keyboard confirmation.
+            if seq in (b"[200~",b"[201~"): return "cancel"
+            return "ignore"
+    return "cancel"
+
+def choose(title,status,options):
+    fd=os.open("/dev/tty",os.O_RDWR)
+    saved=None; old_handlers={}; entered=False
+    def write(s):
+        data=s.encode("utf-8")
+        while data:
+            n=os.write(fd,data);data=data[n:]
+    def interrupt(signum,frame):
+        raise KeyboardInterrupt
+    try:
+        size=os.get_terminal_size(fd)
+        if render(title,status,options,0,size.columns,size.lines,0) is None: return "__STATIC__"
+        saved=termios.tcgetattr(fd)
+        for sig in (signal.SIGINT,signal.SIGTERM,signal.SIGHUP,signal.SIGTSTP):
+            old_handlers[sig]=signal.getsignal(sig);signal.signal(sig,interrupt)
+        tty.setcbreak(fd,termios.TCSANOW)
+        entered=True
+        write(ESC+"?1049h"+ESC+"?25l"+ESC+"2J")
+        index=0; previous=[]; oldsize=None
+        while True:
+            size=os.get_terminal_size(fd)
+            rows=render(title,status,options,index,size.columns,size.lines,time.monotonic())
+            if rows is None: return "__STATIC__"
+            if oldsize!=size:
+                write(ESC+"2J");previous=[];oldsize=size
+            write(row_updates(previous,rows));previous=rows
+            if not select.select([fd],[],[],.05)[0]: continue
+            key=os.read(fd,1)
+            if not key or key in (b"q",b"Q",b"\x03"): return "0"
+            if key==b"\x1b":
+                direction=read_escape(fd)
+                if direction=="up": index=(index-1)%len(options)
+                elif direction=="down": index=(index+1)%len(options)
+                elif direction=="cancel":
+                    termios.tcflush(fd,termios.TCIFLUSH)
+                    return "0"
+                continue
+            if key in (b"\r",b"\n"): return options[index][0]
+            # Numerics choose a visible action; Enter confirms, as in line mode.
+            for i,(number,_) in enumerate(options):
+                if key==number.encode("ascii"):
+                    index=i;break
+    except KeyboardInterrupt:
+        return "0"
+    finally:
+        if saved is not None:
+            try: termios.tcsetattr(fd,termios.TCSADRAIN,saved)
+            finally:
+                if entered: write(ESC+"?2026l"+ESC+"0m"+ESC+"?25h"+ESC+"?1049l")
+        for sig,handler in old_handlers.items(): signal.signal(sig,handler)
+        os.close(fd)
+
+if __name__=="__main__":
+    title,status=sys.argv[1:3]
+    options=[tuple(item.split("|",1)) for item in sys.argv[3:]]
+    try: print(choose(title,status,options))
+    except (OSError,ValueError): print("__STATIC__")
+PY_CENTRALDARK_MENU
+)" || result="__STATIC__"
+    if [[ "$result" != __STATIC__ ]]; then
+      for item in "$@"; do
+        if [[ "$result" == "${item%%|*}" ]]; then MENU_CHOICE="$result"; return 0; fi
+      done
+      # An uncertain renderer response must never authorize an action.
+      MENU_CHOICE=0
+      return 0
+    fi
+  fi
+  # Plain line-mode fallback for no Python, no-color, dumb/narrow terminals and pipes.
+  local gold="" reset=""
+  if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then gold=$'\033[38;5;220m'; reset=$'\033[0m'; fi
+  printf '%s+--------------------------------------------------------+\n| CENTRALDARK  /  DESKTOP COMMANDER MCP                  |\n+--------------------------------------------------------+%s\n' "$gold" "$reset"
+  printf '%s\n\n%s\n' "$title" "$status"
+  printf '\n%sAÇÕES%s\n' "$gold" "$reset"
+  for item in "$@"; do printf '  %s. %s\n' "${item%%|*}" "${item#*|}"; done
+  if [[ -z "$fd" || ! -t "$fd" ]]; then return 1; fi
+  printf '\nEscolha uma opção: ' >&"$fd"
+  IFS= read -r -u "$fd" MENU_CHOICE || MENU_CHOICE=0
+  case "$MENU_CHOICE" in q|Q|$'\033') MENU_CHOICE=0;; esac
+  return 0
+}
+
 # Root default entry is a selector, never an implicit elevation.
 root_tty=""
 root_open_tty() {
@@ -153,23 +350,22 @@ root_as_user() {
   exec runuser -u "$name" -- "${child_env[@]}" /bin/bash -s -- "${child_args[@]}" < "$source"
 }
 root_selector() {
-  local choice name gold="" reset=""
-  if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then gold=$'\033[38;5;220m'; reset=$'\033[0m'; fi
-  printf '%s+--------------------------------------------------------+\n| CENTRALDARK  /  DESKTOP COMMANDER MCP                  |\n| Agente remoto Linux - escolher usuário                 |\n+--------------------------------------------------------+%s\n' "$gold" "$reset"
+  local choice name status
   root_open_tty || { echo "Terminal root não interativo. Nenhuma ação executada; escolha o usuário em terminal interativo ou use um modo explícito." >&2; exit 2; }
   root_discover_other_agents || { echo "Não foi possível confirmar os agentes locais. Nenhuma ação executada." >&2; exit 1; }
   if (("${#ROOT_OTHER_USERS[@]}" > 0)); then
-    root_print_other_agents
-    printf '\nJá existe agente de outro usuário. Instalação root criaria outra identidade; não será oferecida.\n'
-    printf 'Para instalar serviço estável, faça uma transição controlada do agente atual; não pare nem autorize novamente por rotina.\n'
-    printf '\n  1. Consultar estado do usuário existente\n  2. Verificar configuração da instalação estável existente\n  6. Ajuda\n  0. Sair\n'
+    status="$(root_print_other_agents)"
+    status="${status//Agente CentralDark em execução sob /Agente em execução · usuário }"
+    status="${status// (não comprova conexão remota)./ (conexão remota não confirmada).}"
+    status="${status//Arquivo de vínculo local do usuário encontrado; preservado, sem leitura do conteúdo./Vínculo salvo (arquivo encontrado e preservado).}"
+    status="${status//Arquivo de vínculo no destino padrão não confirmado; não criar outro vínculo./Vínculo não confirmado. Não será criado outro.}"
+    status+=$'\nJá existe um agente em uso. Para proteger seu vínculo, não será criada outra instalação.\nUse o mesmo usuário. A troca para a instalação definitiva exige uma transição autorizada.'
+    choose_menu "$root_tty" "Agente remoto Linux - escolher usuário" "$status" '1|Estado do agente' '2|Verificar configuração' '6|Ajuda' '0|Sair' || exit 2
   else
-    printf '\nNenhum agente de outro usuário observado em execução. Isso não prova ausência de vínculo anterior.\n'
-    printf 'Use o mesmo usuário se já houver vínculo. Root é uma identidade separada e somente deve ser escolhida para instalação própria.\n'
-    printf '\n  1. Usar usuário existente (sem sudo)\n  2. Usar root explicitamente\n  6. Ajuda\n  0. Sair\n'
+    status=$'Nenhum outro agente em uso foi encontrado.\nSe já tiver um vínculo, escolha o usuário que o criou. Administrador cria uma identidade separada.'
+    choose_menu "$root_tty" "Agente remoto Linux - escolher usuário" "$status" '1|Usuário comum' '2|Administrador (root)' '6|Ajuda' '0|Sair' || exit 2
   fi
-  printf '\nEscolha uma opção: ' >&"$root_tty"
-  IFS= read -r -u "$root_tty" choice || exit 0
+  choice="$MENU_CHOICE"
   case "$choice" in
     0|'') exit 0;; 6) usage; exit 0;;
     1|2) ;;
@@ -352,18 +548,20 @@ open_tty() {
   return 1
 }
 menu() {
-  local gold="" reset="" choice
-  if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then gold=$'\033[38;5;220m'; reset=$'\033[0m'; fi
-  printf '%s+--------------------------------------------------------+\n| CENTRALDARK  /  DESKTOP COMMANDER MCP                  |\n| Agente remoto Linux                                    |\n+--------------------------------------------------------+%s\n' "$gold" "$reset"
-  show_status
-  printf '\n  1. Consultar estado local\n  2. Verificar configuração remota\n  3. Autorizar dispositivo (somente se não houver sessão)\n  4. Retomar serviço existente\n  5. Instalar versão assinada (%s)\n  6. Ajuda\n  0. Sair\n' "$VERSION"
-  if ! open_tty; then
+  local choice status
+  status="$(show_status)"
+  status="${status//Instalação local:/Instalação:}"
+  status="${status//Serviço:/Agente:}"
+  status="${status//não comprova conexão remota/conexão remota não confirmada}"
+  status="${status//Vínculo local:/Vínculo:}"
+  status="${status//PERSISTENTE (sessão preservada)/SALVO (preservado)}"
+  open_tty || true
+  if ! choose_menu "$tty_fd" "Agente remoto Linux" "$status" '1|Estado do agente' '2|Verificar configuração' '3|Vincular dispositivo (se ainda não vinculado)' '4|Reconectar' "5|Atualizar Commander ($VERSION)" '6|Ajuda' '0|Sair'; then
     printf '\nTerminal não interativo. Nenhuma ação executada.\n'
     usage
     exit 0
   fi
-  printf '\nEscolha uma opção: ' >&"$tty_fd"
-  IFS= read -r -u "$tty_fd" choice || exit 0
+  choice="$MENU_CHOICE"
   case "$choice" in
     1) ACTION=status;; 2) ACTION=check;; 3) ACTION=enroll;;
     4) ACTION=resume;; 5) ACTION=update;; 6) usage; exit 0;;
