@@ -636,3 +636,46 @@ A classe é derivada pelo servidor do comportamento real com argumentos/target/r
 - Contador no painel da conta reutiliza a listagem autenticada, deduplica UUID, discrimina online/offline/desconhecido e nomes homônimos. Gate web combinado 22/22, TypeScript e Vite PASS, três cenários SSR do contador sem HTTP PASS. Vínculos não equivalem à deduplicação física por hardware.
 - Antes da promoção: serviço C13.5 1/1, referência existente do segredo legível sem divulgar valor, 24 políticas e 24 grants ativos preservados, webhook automático desligado pelo proprietário. Última leitura MCP da Casa retornou limites 1000/50. Duas chamadas e sete reservas expiradas ainda não terminais; não repetir efeitos, cancelar indevidamente ou apagar histórico. Gate de deploy pendente até reconciliação nativa e ausência comprovada de trabalho em curso. Migrações não aplicadas, produção não promovida.
 - Próximo: finalizar e verificar RC NSIS, preservar artefatos anteriores e a instalação atual, selecionar o notebook independente em OAuth, comprovar dois IDs, dois estados, uma leitura real por máquina, reconexão sem duplicidade e contagem autenticada. Modo administrativo persistente, instalação/reboot/rollback reais ainda pendentes de prova. FIXED_POINT não concluído.
+
+---
+
+## RASTRO !MCCC — cartão lateral de consumo e publicação incremental (01/01/2027)
+
+Ajuste visual autorizado pelo CHEFE nesta conversa. Preservados os três significados: chamadas comparáveis em UTC, registros locais na Bahia e referência simulada sem cobrança. Aplicada a hierarquia do Design System existente (separadores, contador legível, barra proporcional, CTA dourado), sem instalar biblioteca. O Caddy na VPS é a origem principal; Cloudflare Pages é o fallback e recebe o mesmo artefato validado. Reutilizado o serviço existente centraldark-commander-web-watch, sem criar escritor, relógio, banco ou executor concorrente.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-WEB-USAGE-CARD-20270101
+FINDING_ID: WEB-USAGE-CARD-LAYOUT-AND-DUAL-ORIGIN
+DATA_ISO: 2027-01-01T06:24:59.886266+00:00
+AGENTE: ChatGPT (integração e verificação técnica; GREG independente não acionado)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: f850fa4a89a9996291477944ff4579a670727f05
+HEAD_SHA: f850fa4a89a9996291477944ff4579a670727f05
+BLOB_SHA: "account-usage.tsx 6c60d9a2161db449459384d0e324c123e762926a; styles.css 65fe9bed900c1ea508173a2efe7e5be7a35a3f59; web/README.md 2bb0e074decac0ebf98767b967f2737d16fd54d5"
+ARQUIVO: "web/src/components/account-usage.tsx; web/src/styles.css; web/README.md"
+LINHA: "SidebarUsage, ReferenceDetails compact, seletores cd-account-usage-*; seção Cartão lateral de uso"
+DESCOBERTA: "Cartão reunia dados de períodos diferentes e referência financeira em texto corrido; o primeiro candidato quebrou o contador em linhas; Pages estava em revisão anterior. Caddy confirmado como origem principal."
+HIPOTESE: "Separar visualmente as informações e promover o mesmo artefato preserva semântica, dados, legibilidade e continuidade entre origens."
+CAUSA: "Hierarquia compacta insuficiente; flex-shrink do contador reproduzido no Chrome. Fallback independente estava desatualizado."
+BASELINE_T0: "Fonte 6d6c3a6cc7ee46910a8cc6b83e988dc693fe9669; Caddy 3501c345244ccc10059078f2476058459cf00d669d99c3cd6d3fb2f23ba60eae; Pages 86fb7783-ba75-4411-acc3-2bc24859a124."
+MENOR_DELTA: "Três arquivos de interface/documentação; mesmos cálculos, fonte de dados, estados e CTA. Ajuste do flex do contador após prova visual; promoção pela MAIN e build-watch existente; Pages recebeu bytes do artefato ativo."
+TESTE: "TypeScript e Vite PASS; 52/52 testes existentes em bancada e no publicador; 11/11 cenários Chrome com dados sintéticos: quatro larguras x dois temas, desconhecido, simulação desativada e valores grandes; barra 0,59%, CTA e ausência de overflow conferidos."
+RESULTADO_T1: "MAIN f850fa4a; Caddy publicou 86c3078808aa82e1d7353c4a50f1f5bb81ea00afac6b674a6d87003959363fa9; Pages de752ea4-46d2-4818-a87f-319b7c16c985 produção success, ativo, 15/15 assets recuperados iguais. Banco, API, permissões e cobrança não alterados."
+CONTRAPROVA: "SSH Casa/Contabo e API Cloudflare: HTML servido diretamente pelo Caddy igual ao artefato; domínio principal 14/15 arquivos byte a byte iguais, mesmos caminhos de JS/CSS; HTML público difere, causa integral não classificada (remoção isolada do beacon não normalizou). Fallback 15/15 iguais. Contraprova HTTP/artefato feita neste fio, sem atribuir autoria independente a GREG. Render autenticado pós-publicação ainda não observado."
+EVIDENCIA_SHA256: "377f59c8e172cd0e75bc15c3e3f5ef968b559687b37044af61a595a420bc09b0 (release-parity.json, medição UTC acima)"
+RECIBO: "Commit f850fa4a; RDC publicação PID 24016, paridade PID 50120 e conferência HTML PID 38316; Pages de752ea4-46d2-4818-a87f-319b7c16c985; recibo de paridade temporário /tmp/commander-usage-card.ABCXLg/release-parity.json; resumo e hashes essenciais preservados neste checkpoint."
+STATUS: "PUBLICADO / ORIGEM E FALLBACK ATIVOS / PARIDADE DOS ASSETS PASS / HTML PÚBLICO E READBACK VISUAL AUTENTICADO PENDENTES"
+DEPENDENCIAS: "Caddy, build-watch e Pages existentes; mesma API e configuração pública Supabase; sem alteração de rota/Worker ou autorização. Limite de oito releases do build-watch atingido por esta promoção se nenhuma retenção posterior ocorreu; conferir antes da próxima, não apagar histórico automaticamente."
+ULTIMO_PASS: "52/52 testes; 11/11 cenários de bancada; digest ativo nas duas origens; JS/CSS e demais assets confirmados; Pages ativo às 06:23:28 UTC; rollback Caddy previous aponta para 3501c345...; versão anterior Pages preservada."
+NEXT_CURSOR: "Conferir render do cartão na sessão autenticada após refresh e classificar diferença residual do HTML público. Na próxima publicação conferir retenção e manter a mesma origem principal/fallback, sem mexer no backend."
+FIXED_POINT: "PENDENTE para verificação visual autenticada e classificação HTML público; global do produto permanece pendente."
+```
+
+**Recibo técnico:** [commit de interface](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/f850fa4a89a9996291477944ff4579a670727f05); [origem pública](https://mcp.centralldark.com/_centraldark/build-version.json); [fallback](https://de752ea4.centraldark-mcp.pages.dev/_centraldark/build-version.json). SHA-256 do JS servido nas duas origens: `f99358145dcbd7a6d8045b41dfe7083246775635f2c3ad2534133abc7939bdad`; CSS: `bf3f56f94a7927bc42130976975dc57349617989a4085bd70b78368aeb51c04e`; HTML original/fallback: `d5f6d0fb1392e291be99a3b1184e15c8741064a11cc6fec7d1b8648aed4f420e`. HTML público medido às 06:24:06 UTC: `881d94dedadd8ba149aa545ffb97381ffbe48165af3f8f794c7b751cff509fb7`. A diferença não invalida a igualdade dos assets, mas impede declarar igualdade integral da resposta HTML.
+
+**#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:24:59.886266Z; escopo visual SidebarUsage; efeito publicação incremental em Caddy e Pages; testes e recibos acima; sem mutação de API, banco, cobrança, políticas, DNS, Worker ou Caddyfile. Não reclassificar esta prova visual como conclusão de outras frentes C13.8.
+
