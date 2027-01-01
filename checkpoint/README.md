@@ -957,3 +957,54 @@ FIXED_POINT: "SIM para correção técnica CSS, publicação Caddy/Pages e prese
 
 **#OBSERVACOES#:** documentação exclusiva do owner; fonte runtime já aplicada, novo commit documental não deve gerar nova promoção nem reiniciar serviços. Prova técnica do site não equivale a autorização real de ferramentas no Contabo.
 
+
+## 01/01/2027 — Linux: instalador com menu nativo, sem release público
+
+**Estado:** fonte publicada; testes técnicos em ambiente isolado aprovados. A URL pública permanece fechada. Não confundir o menu funcional no teste com uma instalação real assinada.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-LINUX-INSTALLER-MENU-20270101
+FINDING_ID: LINUX-NATIVE-MENU-SESSION-PRESERVATION
+DATA_ISO: "2027-01-01T08:13:14Z"
+AGENTE: Jarvis / integração e QA independente
+OWNER: CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 992a9b332240facec585f15e09081d5fdf9fda58
+HEAD_SHA: 992a9b332240facec585f15e09081d5fdf9fda58
+BLOB_SHA: 96641854ff2771114ea82976939d48ae6a153547
+ARQUIVO: scripts/remote/install-centraldark-linux.sh
+LINHA: "65–143,144–252,339–383; centraldark/test/linux-installer.test.mjs:8–176"
+DESCOBERTA: "O CHEFE pediu um comando único e menu ASCII no terminal, utilizando o serviço nativo e a sessão já existente, sem duplicar produto ou processo."
+HIPOTESE: "Resolver caminhos efetivos do usuário atual, verificar instalação e sessão antes de escolher a operação, preservar vínculo e validar a assinatura antes da troca."
+CAUSA: "O instalador anterior não oferecia esse menu nem garantia a seleção da instalação e da sessão existentes pelo mesmo contrato; a URL pública ainda não tem release Linux assinado homologado."
+BASELINE_T0: "Backend e site ativos permanecem no último estado comprovado. /install.sh HTTP418. O instalador root legado do RDC/macOS não pertence à publicação deste produto."
+MENOR_DELTA: "Somente scripts/remote/install-centraldark-linux.sh e centraldark/test/linux-installer.test.mjs. Menu ASCII com terminal nativo, caminho HOME/XDG do usuário atual, caminhos absolutos verificados com realpath e recusa de saída do diretório. Não usar localização fixa de outra máquina; resolver owner relativo e validar caminho antes de agir. Sem novo serviço, conexão, chave ou dependência em produção."
+TESTE: "Node22: 123 PASS, 1 skip de plataforma já existente; 10/10 testes reais do instalador em fixture isolada. Inclui assinatura e checksum, instalação limpa, PTY, pipe/no-color, modo sem interação, atualização, preservação de sessão, processo concorrente e caminho com espaços. QA independente aprovada. CI remoto no commit exato: Codespell53111482121 e pacote remoto53111482065, ambos PASS."
+RESULTADO_T1: "Fonte publicada via MAIN 992a9b33, exatamente dois arquivos. Instalador SHA256 4053f798679969dd967d9a5ab75c049962715d384e78748c9b0e94130219a46e; teste blob c31ff20b143bfa2c390408c799957ed2646648c1 SHA256 49eb195548698e57362c132a2c498d0ab1ad3d384d6ba6eea72b0b99a44e98e3."
+CONTRAPROVA: "Entrada não renderizada permanece bloqueada; chave PEM aprovada e release Linux real ainda não comprovados. Recusa de processo concorrente, sessão legada, caminho fora do owner e assinatura inválida verificada em fixture. URL pública /install.sh ainda HTTP418, ausência de novo release e de mudança em produção."
+EVIDENCIA_SHA256: 4b54bfa51db826d3bf2605ac204e7604df739eef0509446ccf85420f638dd3f5
+RECIBO: "Commit 992a9b332240facec585f15e09081d5fdf9fda58 e JSON abaixo; testes em ambiente isolado, não são recibos das ferramentas Contabo."
+STATUS: "FONTE PUBLICADA / TESTES APROVADOS / RELEASE, ROTA PÚBLICA E HOMOLOGAÇÃO REAL PENDENTES"
+DEPENDENCIAS: "Builder de release assinado já existente; falta provar chave PEM aprovada e gerar release imutável assinado. Contabo aguarda confirmação local do primeiro conjunto de capacidades; 0/3 recibos reais. RDC preservado."
+ULTIMO_PASS: "Fonte e teste exatos no commit 992a9b33; 10/10 fixture, 123 PASS e um skip conhecido. Nenhum deploy."
+NEXT_CURSOR: "Provar a chave aprovada e release assinado pelo builder existente, validar instalação limpa pelo comando único e menu, somente então avaliar publicação /install.sh; retomar confirmação local Contabo quando terminal pronto e obter 3/3 recibos reais. Não publicar script root legado, não usar chave de teste, não modificar o RDC até a prova."
+FIXED_POINT: "SIM para fonte e teste do menu; PENDENTE para release assinado, publicação do instalador e execução real no Contabo."
+```
+
+**Regra de caminhos reafirmada pelo CHEFE:** recuperar e aplicar `ServerVpss/CentralDark@main:CentralDark-Core/RULES.md` linhas 1297–1326 e 2130–2158, Skill MICHELIN linha 105, APRENDIZADOS linha 49 e LEMBRANCAS/README linha 67 (referências da revisão do owner). Sem caminhos absolutos fixos de outra máquina; resolver o caminho relativo ao owner, obter o absoluto do ambiente atual e validar sua existência e destino por realpath antes de qualquer ação. Usar o mecanismo nativo existente.
+
+**Prova:** [commit do instalador](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/992a9b332240facec585f15e09081d5fdf9fda58). O comando de instalação público não está liberado, não instruir clientes a executar a URL bloqueada.
+
+**Recibo canônico SHA256** (JSON em uma linha):
+
+```json
+{"source":"992a9b332240facec585f15e09081d5fdf9fda58","installerBlob":"96641854ff2771114ea82976939d48ae6a153547","installerSha256":"4053f798679969dd967d9a5ab75c049962715d384e78748c9b0e94130219a46e","testBlob":"c31ff20b143bfa2c390408c799957ed2646648c1","testSha256":"49eb195548698e57362c132a2c498d0ab1ad3d384d6ba6eea72b0b99a44e98e3","node22":123,"priorPlatformSkip":1,"installerFixture":"10/10","publicInstallerHttp":418,"signedRelease":false,"approvedPemProven":false,"contaboReceipts":"0/3","rdcPreserved":true,"productionChange":false}
+```
+
+**CI remoto:** [Codespell](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53111482121) e [pacote remoto](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53111482065), aprovados no commit 992a9b33. Checkpoint Casa independente confirmado SHA256 `60C3A610B118B5AC95A53CA70ECE0EB14AF64EC2821CFD82E27A5841513B015F`.
+
+**#OBSERVACOES#:** somente documentação, sem deploy e sem alteração de serviços.
+
