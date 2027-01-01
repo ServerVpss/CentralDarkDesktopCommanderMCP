@@ -1169,3 +1169,55 @@ Distribuição `web/.deploy/installers/current` → `v0.3.8-alpha.1` por troca a
 
 **#OBSERVACOES#:** este commit documental não altera site, runtime, segurança ou estado de instalações.
 
+
+---
+## RASTRO !MCCC — Linux alpha.2: refinamento do menu visual e publicação atômica (01/01/2027)
+
+O CHEFE confirmou que a alpha.1 reconheceu o usuário ubuntu no terminal root e pediu refinamento visual inspirado no menu Experimento-Aranha/RDC, sem reativar o serviço antigo. O aceite visual da alpha.2 no terminal real ainda está pendente.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-LINUX-VISUAL-MENU-ALPHA2-PUBLIC-20270101
+FINDING_ID: LINUX-VISUAL-MENU-KEYBOARD-AND-LOCAL-STATE
+DATA_ISO: "2027-01-01T09:05:36Z"
+AGENTE: Jarvis / integração e QA independente
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: a9da6a76922fe5736ae0a220ade1349944f834d7
+HEAD_SHA: a9da6a76922fe5736ae0a220ade1349944f834d7
+BLOB_SHA: 0395e6c64dc9aefe63f59f6a0a47640da1d124b4
+ARQUIVO: "scripts/remote/install-centraldark-linux.sh; centraldark/test/linux-installer.test.mjs; package.json; package-lock.json; server.json; src/version.ts"
+LINHA: "90–275 visual compartilhado; 353–381 menu root; 551–570 menu do usuário; mesmos comandos e guardas de sessão."
+DESCOBERTA: "O menu root alpha.1 funcional tinha aparência mais simples que a referência Experimento-Aranha/RDC e o CHEFE solicitou a mesma linguagem visual e nomes claros."
+HIPOTESE: "Reutilizar o desenho e movimento ANSI de referência para apresentação, sem transferir o motor ou as ações do RDC. Navegação por teclas e confirmação explícita."
+CAUSA: "A diferença observada era visual e de comunicação, não uma falha do motor, pin, vínculo ou escolha de usuário."
+BASELINE_T0: "alpha.1 ativa SHA256 523c70f23eca7b39ec6e67f380fadab06a09abc602b0ee9d27912e1d254fb940; CHEFE viu reconhecimento ubuntu. RDC VPS OFFLINE intencional; 3/3 provas Contabo anteriores válidas."
+MENOR_DELTA: "Menu visual compartilhado com molduras douradas, brilho e destaque da opção, atualização ANSI diferencial, setas, números, Enter e Escape; fallback estático seguro sem Python, cor ou terminal adequado. Estado local separado de conexão remota não confirmada. Preservar opções nativas, contrato de autorização, serviço e vínculo; seis arquivos de fonte/teste/metadados 0.3.8-alpha.2."
+TESTE: "Node22 build e 130 PASS, 1 skip de plataforma anterior, QA independente PASS. Build isolado Node24.23 npm ci offline e 17/17 testes reais de instalador, incluindo navegação por setas e números, retorno ao estado original do terminal, ação somente na confirmação, Escape, usuário concorrente ativo e fallback sem Python sem executar ação ao sair."
+RESULTADO_T1: "Pré-release v0.3.8-alpha.2 imutável, tag exato a9da6a76; quatro ativos públicos verificados anonimamente. Builder original assinatura Verified OK, checksum e bash -n aprovados, pin motor Linux cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3 idêntico ao ativo; mesma chave pública DER SHA256 1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f."
+CONTRAPROVA: "URL pública /install.sh GET byte-exato SHA256 a6beec19c8cfa58a98d45871d981a5bec4eaf0441e86b71111c5501cf06b8596, 44737 bytes, HEAD200 tipo text/x-shellscript; charset=utf-8/no-store, POST418, Admin302, API200, Commander1/1 e RDC OFFLINE. Configurações Caddy/Traefik mantidas byte-exatas, apenas ponteiro current trocado atomicamente; alpha.1 retida com hash original. Sem instalação, reload, restart, nova permissão ou mudança de serviço."
+EVIDENCIA_SHA256: ff1cb62a3a1e37d8c436e535f7dd24e7532b0bb8127ae6613879b349fb7d9075
+RECIBO: "JSON abaixo, release a9da6a76, teste blob 1f55f48ee263b6f2c6a736d44bd3855819af0465 e quatro downloads públicos. Chave privada permaneceu no armazenamento protegido, nunca exportada ou publicada."
+STATUS: "ALPHA.2 PUBLICADO E VERIFICADO / ACEITE VISUAL DO MENU REAL PENDENTE"
+DEPENDENCIAS: "Mesma origem estática Caddy/Traefik e mesmo motor/pin, sem novo executor. Pages fallback mantém o site, não o instalador. Regra Core b577d62: uma instalação ativa, promoção atômica e reversão temporária."
+ULTIMO_PASS: "17/17 fixture, 4/4 ativos públicos, URL alpha.2, alpha.1 funcional anterior comprovada, Commander1/1, RDC OFFLINE."
+NEXT_CURSOR: "Aguardar o CHEFE confirmar o menu alpha.2 no terminal real. Após aceite e autorização de escopo, liberar apenas cópias inativas locais comprovadas e avaliar retirada do painel legado; não apagar arquivos ainda, não remover tags ou releases GitHub, não tocar na instalação funcional do Contabo."
+FIXED_POINT: "SIM para fonte, build, assinatura, publicação e teste visual em fixture; PENDENTE para aceite humano no terminal real e retirada autorizada do painel antigo/rollback local."
+```
+
+**UI de referência e rótulos:** o CHEFE pediu o padrão visual do Experimento-Aranha/RDC e a preservação do produto próprio. No [arquivo do menu](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/scripts/remote/install-centraldark-linux.sh#L139), título CENTRALDARK / DESKTOP COMMANDER MCP, ESTADO LOCAL e AÇÕES em dourado. No [menu root](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/scripts/remote/install-centraldark-linux.sh#L353), agente ativo de outro usuário oferece apenas Estado do agente, Verificar configuração, Ajuda e Sair; caso limpo exige escolha expressa do usuário comum ou administrador. No [menu do usuário](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/scripts/remote/install-centraldark-linux.sh#L551), Estado do agente, Verificar configuração, Vincular dispositivo (se ainda não vinculado), Reconectar, Atualizar Commander, Ajuda e Sair. Não declarar remoto conectado por mero estado local.
+
+**Comando entregue ao CHEFE:** `curl -fsSL https://mcp.centralldark.com/install.sh | bash`.
+
+**Provas:** [commit fonte](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/a9da6a76922fe5736ae0a220ade1349944f834d7), [release alpha.2](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.2), [alpha.1 preservada](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.1), [instalador público](https://mcp.centralldark.com/install.sh). Ponteiro `web/.deploy/installers/current` → `v0.3.8-alpha.2`; reversão local limitada para alpha.1 somente se necessária, sem segundo agente. Caddy SHA256 4be14728d184fcf38067ef647f0326b0b1937f5e80c1c816a9a54d1ee680cfe8 e Traefik SHA256 937ddd7cddc90ed31f18a5335b008b4b42b7ec4029214d1330215d737de4f0a7, ambos inalterados. Nenhuma exclusão realizada.
+
+**Recibo canônico SHA256**:
+
+```json
+{"source":"a9da6a76922fe5736ae0a220ade1349944f834d7","installerBlob":"0395e6c64dc9aefe63f59f6a0a47640da1d124b4","installerSourceSha256":"88d480488d160c43281034fa9b18f19edabe5bc894ec742024f5f98c9b57273e","testBlob":"1f55f48ee263b6f2c6a736d44bd3855819af0465","testSha256":"6e75be37d15c3eeae6b767b052e01fe6f535a5675c8ed994474c14f400dc5711","tag":"v0.3.8-alpha.2","node22Passed":130,"priorPlatformSkip":1,"installerFixture":17,"publicKeyDerSha256":"1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f","motorPin":"cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3","bundle":"5ae6e3b9d73b16420c2dd29921e1069dd6a343655124601496f40d1c99ed94a9","checksum":"905d0182d68691c377fa968466cb62f7cc7f93b2daf6683351d68c21fc8ffae4","signature":"e3e37ee2f0aad0fff185c2feae685aa5b78cb86c4db64f62195699d5913d6817","installer":"a6beec19c8cfa58a98d45871d981a5bec4eaf0441e86b71111c5501cf06b8596","installerBytes":44737,"anonAssets":"4/4","previousTag":"v0.3.8-alpha.1","previousSha256":"523c70f23eca7b39ec6e67f380fadab06a09abc602b0ee9d27912e1d254fb940","publicGetHead":200,"publicPost":418,"admin":302,"api":200,"service":"1/1","rdcVps":"intentional_offline","hostInstall":false,"userMenuAcceptance":"pending","routeReload":false}
+```
+
+**#OBSERVACOES#:** este registro documental não muda produção; ausência de validação humana não é falha do motor, nem autoriza faxina ou novo vínculo.
+
