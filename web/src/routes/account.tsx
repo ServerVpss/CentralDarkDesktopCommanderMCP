@@ -5,11 +5,15 @@
 import React from "react";
 import { CommanderOverview } from "@/components/commander-overview";
 import type { User } from "@supabase/supabase-js";
-import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun, Users, Wrench, History } from "lucide-react";
 import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { accountDevicePresence } from "@/lib/account-device-presence";
+import { createUsageLoader, emptyUsageState, USAGE_PATH, type UsageState } from "@/lib/account-usage";
+import { SidebarUsage, UsageView, SimulationAdmin, SimulationHistory, CommercialSettings } from "@/components/account-usage";
+import { CommanderAdminConsole, type CommanderAdminApi } from "@/components/commander-admin-console";
+import { readAccountPlan, formatPrice, formatLimit } from "@/components/commander-admin-console-model";
 
 const ENDPOINT = "https://mcp.centralldark.com/api/mcp";
 const items = [
@@ -56,7 +60,7 @@ type AccountDevice = { device_id: string; device_name: string; surface: string; 
 function gatewayError(error: unknown): string {
   return error instanceof Error && /^(?:HTTP_[1-5][0-9]{2}|AUTH_REQUIRED|INVALID_RESPONSE|TIMEOUT|NETWORK_ERROR)$/.test(error.message) ? error.message : "UNKNOWN";
 }
-async function accountGateway(userId: string, path: string, body?: object) {
+async function accountGateway(userId: string, path: string, body?: object, signal?: AbortSignal) {
   const { data, error } = await supabase.auth.getSession();
   if (error || !data.session?.access_token || data.session.user.id !== userId) throw new Error("AUTH_REQUIRED");
   let response: Response;
@@ -65,7 +69,7 @@ async function accountGateway(userId: string, path: string, body?: object) {
       method: body === undefined ? "GET" : "POST",
       headers: { Authorization: "Bearer " + data.session.access_token, Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(10000), cache: "no-store", redirect: "error",
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000), cache: "no-store", redirect: "error",
     });
   } catch (cause) {
     throw new Error(cause instanceof Error && ["TimeoutError", "AbortError"].includes(cause.name) ? "TIMEOUT" : "NETWORK_ERROR");
@@ -175,29 +179,38 @@ function Devices({ user }: { user: User }) {
     </Card>
   </>;
 }
-function Usage() {
-  const months = React.useMemo(() => Array.from({length: 6}, (_, i) => {
-    const now = new Date(); return new Intl.DateTimeFormat("pt-BR", {month: "short"}).format(new Date(now.getFullYear(), now.getMonth() - (5 - i), 1));
-  }), []);
+function Billing({user}:{user:User}) {
+  const [snapshot,setSnapshot]=React.useState<ReturnType<typeof readAccountPlan>|null>(null);
+  const [loading,setLoading]=React.useState(true);
+  const [error,setError]=React.useState(false);
+  const generation=React.useRef(0),active=React.useRef<AbortController|null>(null);
+  const refresh=React.useCallback(async()=>{
+    if(active.current)return;
+    const epoch=++generation.current,controller=new AbortController();active.current=controller;
+    setLoading(true);setError(false);
+    try{
+      const data=readAccountPlan(await accountGateway(user.id,"/device/account/plan",undefined,controller.signal),user.id);
+      if(epoch===generation.current)setSnapshot(data);
+    }catch{if(epoch===generation.current){setSnapshot(null);setError(true);}}
+    finally{if(active.current===controller)active.current=null;if(epoch===generation.current)setLoading(false);}
+  },[user.id]);
+  React.useEffect(()=>{void refresh();return()=>{++generation.current;active.current?.abort();active.current=null;};},[refresh]);
+  const plan=snapshot?.plan??null;
+  const renewal=plan?({month:"Mensal",year:"Anual",lifetime:"Vitalícia",none:"Não definida"}[plan.renewal]):"—";
+  const limit=snapshot?.limit_mode==="unlimited"?"Ilimitado":snapshot?.limit_mode==="limited"&&plan?formatLimit(plan):"Não confirmado";
   return <>
-    <div className="cd-account-notice"><Activity size={18}/><div><strong>Dados de consumo ainda não integrados</strong><p>O Gateway ainda não oferece uma medição por conta homologada para este painel. Nenhum consumo ou limite foi estimado.</p></div></div>
-    <div className="cd-account-stats"><Card><p>Chamadas de ferramentas neste mês</p><div className="cd-account-number">—</div><small>Limite mensal não consultado</small></Card><Card><p>Média diária</p><div className="cd-account-number">—</div><small>Chamadas por dia</small></Card></div>
-    <Card><div className="cd-account-card-heading"><div><h2>Chamadas ao longo do tempo</h2><p>Últimos 6 meses, agrupados por mês.</p></div></div><div className="cd-account-chart" role="img" aria-label="Gráfico sem dados de consumo disponíveis"><div className="cd-account-chart-grid"><span/><span/><span/><span/><div className="cd-account-chart-empty">Aguardando dados de uso</div></div><div className="cd-account-months">{months.map((m,i)=><span key={i}>{m}</span>)}</div></div></Card>
-  </>;
-}
-function Billing() {
-  return <>
-    <div className="cd-account-notice"><CreditCard size={18}/><div><strong>Planos da CentralDark</strong><p>O plano vigente, preços e limites de consumo serão exibidos após a integração da cobrança. Nenhuma contratação está habilitada nesta etapa.</p></div></div>
-    <div className="cd-account-plans">
-      <Card className="cd-account-plan"><h2>Gratuito</h2><div className="cd-account-number">—</div><small>Preço e limite em definição</small><ul><li><Check/> Acesso conforme permissões da conta</li><li><Check/> Clientes compatíveis com MCP</li><li><Check/> Gerenciamento de dispositivos</li></ul><AccountButton disabled>Indisponível nesta etapa</AccountButton></Card>
-      <Card className="cd-account-plan cd-account-plan-pro"><h2 className="text-gold">Pro</h2><div className="cd-account-number">—</div><small>Preço e limite em definição</small><ul><li><Check/> Capacidades conforme assinatura</li><li><Check/> Gerenciamento de dispositivos</li><li><Check/> Recursos adicionais a definir</li></ul><AccountButton primary disabled>Assinatura em preparação</AccountButton></Card>
-    </div>
-    <Card><h2>Contas administrativas</h2><p className="cd-account-muted">Acesso administrativo é determinado pelo servidor, não por um plano exibido neste painel.</p></Card>
-    <Card><h2>Perguntas sobre cobrança</h2>{[
-      ["Quando meu limite mensal é renovado?","O ciclo de renovação será informado quando os planos estiverem definidos."],
-      ["O que acontece quando atinjo o limite?","O servidor deverá aplicar as regras do plano da conta."],
-      ["Como usar a mesma conta em vários clientes?","Entre com a conta CentralDark e autorize cada cliente e dispositivo conforme as permissões disponíveis."],
-    ].map(([q,a])=><details className="cd-account-faq" key={q}><summary>{q}<ChevronDown size={16}/></summary><p>{a}</p></details>)}</Card>
+    <Card><div className="cd-account-card-heading"><div><h2>Plano da conta</h2><p>Dados comerciais informados pelo servidor.</p></div><AccountButton disabled={loading} onClick={()=>void refresh()}><RefreshCw size={15}/> {loading?"Consultando":"Atualizar"}</AccountButton></div>
+      {error?<p role="status" className="cd-account-muted">Plano não confirmado (UNKNOWN). Atualize para consultar.</p>:loading&&!snapshot?<p role="status" className="cd-account-muted">Consultando plano…</p>:snapshot&&<>
+        {loading&&<p role="status" className="cd-account-muted">Atualizando… último registro confirmado.</p>}
+        <h3>{plan?.name??"Sem plano confirmado"}</h3>
+        <p className="cd-account-muted">Acesso mensal informado: <strong>{limit}</strong>.</p>
+        {plan&&<><div className="cd-account-number">{formatPrice(plan)}</div><p className="cd-account-muted">Preço de referência registrado · {renewal}</p>
+          <dl className="cd-account-metering-values"><div><dt>Disponibilidade do plano</dt><dd>{plan.active?"Ativo":"Inativo"}</dd></div><div><dt>Limite de referência</dt><dd>{formatLimit(plan)}</dd></div><div><dt>Ferramentas previstas</dt><dd>{plan.tool_names.length}</dd></div></dl>
+          {plan.description&&<p>{plan.description}</p>}
+        </>}
+      </>}
+    </Card>
+    <Card><h2>Planos e cobrança</h2><p className="cd-account-muted">Os valores e limites aqui informados são registros comerciais. Nenhuma contratação, cobrança ou aplicação automática de limite é realizada neste painel. A execução continua sujeita às autorizações existentes.</p></Card>
   </>;
 }
 function Preferences({user, appearance, setAppearance, onSignOut, busy}: {user: User; appearance: Appearance; setAppearance: (value: Appearance) => void; onSignOut: () => void; busy: boolean}) {
@@ -221,7 +234,30 @@ function Help() {
 type ProviderCapability = { provider: string; capability: string; status: string };
 type ProviderFields = Record<string, Record<string, "CONFIGURED" | "MISSING">>;
 
-function Administration({ user }: { user: User }) {
+type AdminArea="overview"|"plans"|"metering"|"users"|"tools"|"audit"|"commercial";
+const adminAreas=[
+  {id:"plans",label:"Planos e preços",description:"Criar, editar e ativar ou desativar planos.",icon:CreditCard},
+  {id:"metering",label:"Consumo e limites",description:"Chamadas comparáveis e valor de referência.",icon:BarChart3},
+  {id:"users",label:"Usuários e assinaturas",description:"Vínculos comerciais por conta.",icon:Users},
+  {id:"tools",label:"Ferramentas MCP",description:"Catálogo e disponibilidade prevista por plano.",icon:Wrench},
+  {id:"audit",label:"Auditoria",description:"Histórico de alterações administrativas.",icon:History},
+  {id:"commercial",label:"Configurações comerciais",description:"Moeda, renovação e referência registrada.",icon:Settings},
+] as const;
+function Administration({ user, usage, onUsageSaved }: { user: User; usage:UsageState; onUsageSaved:()=>void }) {
+  const [adminArea,setAdminArea]=React.useState<AdminArea>("overview");
+  const [moduleBlocked,setModuleBlocked]=React.useState(false);
+  const [meteringBlocked,setMeteringBlocked]=React.useState(false);
+  const areaRef=React.useRef<HTMLElement>(null);
+  const navigationBlocked=moduleBlocked||meteringBlocked;
+  const adminApi=React.useMemo<CommanderAdminApi>(()=>({
+    catalog:()=>accountGateway(user.id,"/admin/commander/plans"),
+    assignments:(after_user_id,limit)=>accountGateway(user.id,"/admin/commander/assignments",{after_user_id,limit}),
+    savePlan:request=>accountGateway(user.id,"/admin/commander/plans/save",request),
+    saveAssignment:request=>accountGateway(user.id,"/admin/commander/assignments/save",request),
+    history:(target,before_revision,limit)=>accountGateway(user.id,"/admin/commander/history",{...target,before_revision,limit}),
+  }),[user.id]);
+  const moduleSection=adminArea==="plans"||adminArea==="users"||adminArea==="tools"||adminArea==="audit"?adminArea:null;
+  const selectArea=(area:AdminArea)=>{if(navigationBlocked)return;setAdminArea(area);if(area!=="overview")window.requestAnimationFrame(()=>areaRef.current?.focus());};
   const [catalog, setCatalog] = React.useState<ProviderCapability[] | null>(null);
   const [fields, setFields] = React.useState<ProviderFields | null>(null);
   const [provider, setProvider] = React.useState("contabo");
@@ -270,6 +306,19 @@ function Administration({ user }: { user: User }) {
       <div className="cd-account-card-heading"><div><h2>Conta administrativa</h2><p>{user.email || "Conta CentralDark"}</p></div><span className="cd-account-session"><ShieldCheck size={18}/> Administrador</span></div>
       <p className="cd-account-muted">Papel reconhecido na conta. O Gateway confirma a autorização de cada consulta.</p>
     </Card>
+    <Card className="cd-account-admin-menu">
+      <div className="cd-account-card-heading"><div><h2>Administração do Commander</h2><p>Gerencie os registros comerciais e suas referências.</p></div><ShieldCheck size={22}/></div>
+      <div className="cd-account-admin-areas" role="group" aria-label="Áreas administrativas">
+        {adminAreas.map(({id,label,description,icon:Icon})=><button key={id} type="button" aria-pressed={adminArea===id} aria-controls="cd-account-admin-area" disabled={navigationBlocked} onClick={()=>selectArea(id)}><span className="cd-account-client-icon" aria-hidden="true"><Icon size={22}/></span><span><strong>{label}</strong><small>{description}</small></span></button>)}
+      </div>
+      {navigationBlocked&&<p className="cd-account-muted" role="status">Conclua ou cancele a edição atual antes de trocar de área.</p>}
+    </Card>
+    {adminArea!=="overview"&&<section id="cd-account-admin-area" ref={areaRef} tabIndex={-1} aria-label={adminAreas.find(item=>item.id===adminArea)?.label} className="cd-account-admin-content">
+      {moduleSection&&<CommanderAdminConsole ownerId={user.id} adminConfirmed api={adminApi} section={moduleSection} onSectionChange={setAdminArea} onNavigationBlockedChange={setModuleBlocked}/>}
+      {adminArea==="metering"&&<SimulationAdmin owner={user.id} accountGateway={accountGateway} onSaved={onUsageSaved} onNavigationBlockedChange={setMeteringBlocked}/>}
+      {adminArea==="audit"&&<SimulationHistory owner={user.id} accountGateway={accountGateway}/>}
+      {adminArea==="commercial"&&<CommercialSettings state={usage} openReference={()=>selectArea("metering")} openPlans={()=>selectArea("plans")}/>}
+    </section>}
     <Card>
       <div className="cd-account-card-heading"><div><h2>Catálogo MCP e provedores</h2><p>Controlador existente · somente leitura.</p></div><AccountButton disabled={loading} onClick={() => void refresh()}><RefreshCw size={16}/> {loading ? "Consultando" : "Atualizar"}</AccountButton></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
@@ -286,12 +335,11 @@ function Administration({ user }: { user: User }) {
 export default function Account() {
   const [section,setSection] = React.useState<Section>(currentSection);
   const [navOpen,setNavOpen] = React.useState(false);
-  const [mobileNav,setMobileNav] = React.useState(()=>typeof window !== "undefined" && window.matchMedia("(max-width:850px)").matches);
+  const [mobileNav,setMobileNav]=React.useState(()=>typeof window!=="undefined"&&window.matchMedia("(max-width:850px)").matches);
   React.useEffect(()=>{
     const query=window.matchMedia("(max-width:850px)");
     const sync=()=>{setMobileNav(query.matches);if(!query.matches)setNavOpen(false);};
-    sync();
-    query.addEventListener("change",sync);
+    sync();query.addEventListener("change",sync);
     return ()=>query.removeEventListener("change",sync);
   },[]);
   const sidebar = React.useRef<HTMLElement>(null);
@@ -302,6 +350,21 @@ export default function Account() {
   const [busy,setBusy] = React.useState(false);
   const [error,setError] = React.useState("");
   const [adminUserId, setAdminUserId] = React.useState<string | null>(null);
+  const usageOwner=state==="ready" ? user?.id??null : null;
+  const [usageState,setUsageState]=React.useState<UsageState>(emptyUsageState(null));
+  const usageLoader=React.useMemo(()=>createUsageLoader(
+    (owner,signal)=>accountGateway(owner,USAGE_PATH,undefined,signal),setUsageState),[]);
+  React.useEffect(()=>{
+    usageLoader.setOwner(usageOwner);
+    if(!usageOwner)return;
+    void usageLoader.refresh(true);
+    const refreshVisible=()=>{if(document.visibilityState==="visible")void usageLoader.refresh();};
+    const timer=window.setInterval(refreshVisible,30000);
+    document.addEventListener("visibilitychange",refreshVisible);
+    window.addEventListener("focus",refreshVisible);
+    return ()=>{window.clearInterval(timer);document.removeEventListener("visibilitychange",refreshVisible);window.removeEventListener("focus",refreshVisible);usageLoader.invalidate();};
+  },[usageOwner,usageLoader]);
+  const usage=usageState.owner===usageOwner?usageState:emptyUsageState(usageOwner);
   React.useEffect(() => {
     let active = true;
     setAdminUserId(null);
@@ -381,16 +444,16 @@ export default function Account() {
       <a className="cd-account-brand" href="/conta"><CentralDarkEyeFrame/><div><strong>CENTRALDARK</strong><small>Commander MCP</small></div></a>
       <button type="button" className="cd-account-mobile-menu" ref={menuButton} aria-expanded={navOpen} aria-controls="cd-account-navigation" aria-label={navOpen?"Fechar menu":"Abrir menu"} onClick={()=>setNavOpen(v=>!v)}><span className="cd-account-menu-glyph" aria-hidden="true"><span/><span/><span/></span></button>
       <nav aria-label="Minha conta" id="cd-account-navigation" className="cd-account-nav" inert={mobileNav && !navOpen}>{items.map(({id,label,icon:Icon})=><a key={id} href={"/conta#"+id} onClick={()=>setNavOpen(false)} aria-current={id===section?"page":undefined}><Icon size={18}/><span>{label}</span></a>)}{isAdmin && <a href="/conta#administracao" onClick={()=>setNavOpen(false)} aria-current={section === "administracao" ? "page" : undefined}><ShieldCheck size={18}/><span>Administração</span></a>}</nav>
-      <div className="cd-account-sidebar-bottom"><div className="cd-account-quota"><div><strong>Chamadas de ferramentas</strong><span>—</span></div><div className="cd-account-track"><span/></div><p>Consumo e limite: UNKNOWN (fonte não homologada).</p><a href="/conta#planos" className="cd-account-plan-link">Consultar planos <ArrowUpRight size={15}/></a></div><div className="cd-account-sidebar-profile"><span className="cd-account-avatar">{(user.email||"CD").slice(0,2).toUpperCase()}</span><div><strong title={user.email||"Conta CentralDark"}>{user.email||"Conta CentralDark"}</strong><small><ShieldCheck size={12}/><span className="cd-text-shimmer">Sessão autenticada</span></small></div></div><a className="cd-account-back" href="/"><ArrowLeft size={15}/> Voltar ao site</a></div>
+      <div className="cd-account-sidebar-bottom"><SidebarUsage state={usage}/><div className="cd-account-sidebar-profile"><span className="cd-account-avatar">{(user.email||"CD").slice(0,2).toUpperCase()}</span><div><strong title={user.email||"Conta CentralDark"}>{user.email||"Conta CentralDark"}</strong><small><ShieldCheck size={12}/><span className="cd-text-shimmer">Sessão autenticada</span></small></div></div><a className="cd-account-back" href="/"><ArrowLeft size={15}/> Voltar ao site</a></div>
     </aside>
     <div className="cd-account-drawer-backdrop" aria-hidden="true"/>
     <main className="cd-account-main" id="account-main">
       <div className="cd-account-top"><span>Minha conta <span className="cd-account-sep">/</span> {title}</span><span className="cd-account-session"><ShieldCheck size={15}/> Conta autenticada</span></div>
       <div className="cd-account-content"><header className="cd-account-page-heading"><h1>{title}</h1><p>{description}</p></header>
         {error&&<p role="alert" className="text-destructive">{error}</p>}
-        {section==="visao-geral"&&<CommanderOverview key={user.id} userId={user.id} accountGateway={accountGateway}/>}{section==="dispositivos"&&<Devices key={user.id} user={user}/> }{section==="uso"&&<Usage/>}{section==="planos"&&<Billing/>}{section==="configuracoes"&&<Preferences user={user} appearance={appearance} setAppearance={setAppearance} onSignOut={()=>void signOut()} busy={busy}/>}
+        {section==="visao-geral"&&<CommanderOverview key={user.id} userId={user.id} accountGateway={accountGateway}/>}{section==="dispositivos"&&<Devices key={user.id} user={user}/> }{section==="uso"&&<UsageView state={usage} onRefresh={()=>void usageLoader.refresh(true)}/>}{section==="planos"&&<Billing key={user.id} user={user}/>}{section==="configuracoes"&&<Preferences user={user} appearance={appearance} setAppearance={setAppearance} onSignOut={()=>void signOut()} busy={busy}/>}
         {section==="ajuda"&&<Help/>}
-        {section === "administracao" && (isAdmin ? <Administration key={user.id} user={user}/> : <Card><h2>Acesso administrativo não confirmado</h2><p className="cd-account-muted">Somente contas autorizadas podem acessar esta área.</p></Card>)}
+        {section === "administracao" && (isAdmin ? <Administration key={user.id} user={user} usage={usage} onUsageSaved={()=>void usageLoader.refreshAfterMutation()}/> : <Card><h2>Acesso administrativo não confirmado</h2><p className="cd-account-muted">Somente contas autorizadas podem acessar esta área.</p></Card>)}
       </div>
     </main>
   </div>;

@@ -346,6 +346,48 @@
 @media(max-width:560px){.cd-commander-metrics{grid-template-columns:minmax(0,1fr)}.cd-commander-metrics article{grid-template-columns:1fr auto;align-items:center}.cd-commander-metrics strong{grid-row:span 2}.cd-commander-flow{padding:8px}.cd-commander-node{padding:13px}.cd-commander-layer span{font-size:11px;padding:9px 7px}.cd-commander-capabilities div{font-size:11px}.cd-commander-hero-title .cd-commander-emblem{display:none}}.cd-commander-catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:13px 0 16px;align-items:start}.cd-commander-catalog-group{min-width:0;border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden}.cd-commander-catalog-group summary{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px;cursor:pointer;color:var(--foreground);font-size:13px}.cd-commander-catalog-group summary span{color:var(--gold-soft)}.cd-commander-tool{padding:9px 12px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px;font-size:11px}.cd-commander-tool code{overflow-wrap:anywhere;min-width:0}.cd-commander-tool span{color:var(--muted-foreground)}.cd-commander-tool span[data-verified="true"]{color:var(--neon-green)}@media(max-width:650px){.cd-commander-catalog{grid-template-columns:minmax(0,1fr)}}
 
 .cd-commander-device-binding{display:block;font-weight:400;color:var(--muted-foreground);font-size:11px;margin-top:3px;}
+/* Usage: real owner-scoped counts; comparison is explicitly hypothetical. */
+.cd-account-usage-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.cd-account-usage-summary>div:first-child { align-items:flex-start; }
+.cd-account-usage-summary>div:first-child>span { overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.cd-account-usage-summary>p { margin:8px 0; }
+.cd-account-usage-reference { min-width:0; }
+.cd-account-usage-reference .cd-account-muted { overflow-wrap:anywhere; }
+.cd-account-usage-ref-summary { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
+.cd-account-sim-track { margin:8px 0 12px; overflow:hidden; }
+.cd-account-sim-track>span { display:block; height:100%; border-radius:inherit; background:var(--neon-blue); }
+.cd-account-usage-plot { position:absolute; inset:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:end; }
+.cd-account-usage-bar-slot { position:relative; height:100%; display:flex; align-items:flex-end; justify-content:center; min-width:0; }
+.cd-account-usage-bar { display:block; width:min(52px,68%); border-radius:6px 6px 0 0; background:var(--neon-blue); }
+.cd-account-usage-bar-slot:focus-visible { outline:2px solid var(--neon-blue); outline-offset:-2px; border-radius:4px; }
+.cd-account-usage-tooltip { position:absolute; top:5px; left:50%; transform:translateX(-50%); width:max-content; max-width:min(170px,80vw); background:var(--surface-2); color:var(--foreground); padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-md); z-index:1; display:grid; gap:3px; font-size:11px; visibility:hidden; pointer-events:none; }
+.cd-account-usage-bar-slot:hover .cd-account-usage-tooltip,.cd-account-usage-bar-slot:focus-visible .cd-account-usage-tooltip { visibility:visible; }
+.cd-account-usage-bar-slot:first-child .cd-account-usage-tooltip { left:0; transform:none; }
+.cd-account-usage-bar-slot:last-child .cd-account-usage-tooltip { left:auto; right:0; transform:none; }
+.cd-account-metering-values { display:grid; gap:9px; margin:12px 0 18px; }
+.cd-account-metering-values>div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-size:13px; }
+.cd-account-metering-values dt { color:var(--muted-foreground); }
+.cd-account-metering-values dd { margin:0; text-align:right; overflow-wrap:anywhere; }
+.cd-account-metering-form { display:grid; gap:12px; margin-top:14px; }
+.cd-account-metering-form>label { display:grid; gap:6px; font-size:13px; }
+.cd-account-metering-form>label.cd-account-metering-check { display:flex; align-items:center; gap:8px; }
+.cd-account-metering-check input { accent-color:var(--gold); }
+.cd-account-metering-select { width:100%; min-width:0; height:36px; border:1px solid var(--border); border-radius:var(--radius-md); padding:0 10px; background:var(--background); color:var(--foreground); }
+.cd-account-metering-select:focus-visible { outline:2px solid var(--neon-blue); outline-offset:2px; }
+@media (max-width:420px) { .cd-account-usage-tooltip {font-size:10px; padding:6px;} .cd-account-usage-chart .cd-account-months {font-size:10px;} }
+
+/* Six native admin areas; one controlled section. */
+.cd-account-admin-areas {display:grid; gap:4px; margin-top:12px;}
+.cd-account-admin-areas>button {display:flex; align-items:center; gap:14px; text-align:left; padding:10px 12px; border:1px solid transparent; border-bottom-color:var(--border); color:var(--foreground); min-width:0; border-radius:var(--radius-md);}
+.cd-account-admin-areas>button:hover,.cd-account-admin-areas>button[aria-pressed="true"] {background:var(--surface-2);}
+.cd-account-admin-areas>button:focus-visible {outline:2px solid var(--neon-blue);outline-offset:2px;}
+.cd-account-admin-areas>button:disabled {opacity:.6;cursor:not-allowed;}
+.cd-account-admin-areas>button>span:nth-child(2) {min-width:0; overflow-wrap:anywhere;}
+.cd-account-admin-areas strong,.cd-account-admin-areas small {display:block;}
+.cd-account-admin-areas small {font-size:13px;color:var(--muted-foreground);margin-top:4px;}
+.cd-account-admin-areas .cd-account-client-icon {width:52px;height:52px;flex:none;color:var(--gold);}
+.cd-account-admin-content {display:grid;gap:16px;min-width:0;}
+.cd-account-admin-content:focus {outline:none;}
 /* Isolated account nav enhancement. Load after existing account responsive rules. */
 .cd-account-drawer-backdrop { display:none; }
 
