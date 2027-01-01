@@ -6,6 +6,8 @@ Aplicação React isolada para a interface de conexão; não é o servidor MCP n
 
 ## Desenvolvimento e publicação
 
+> **Política vigente do produto CentralDark (01/01/2027):** desenvolver e implantar melhorias incrementais no site real em uso, imediatamente após a validação pertinente, usando o publicador e a origem existentes. Não exigir uma pausa artificial ou homologação permanente. Reiniciar apenas componentes afetados quando necessário; indisponibilidade breve é aceitável nesta fase, com conferência do efeito no site real. Novas publicações seguem versões numéricas sem sufixos de pré-lançamento. Preservar identidade, dados, proteções, assinatura quando aplicável e reversão. Ver [regra do produto](../centraldark/README.md#produção-incremental-em-tempo-real) e [checkpoint](../checkpoint/README.md); relatos anteriores são históricos.
+
 Node >=22.12; `npm install`, `npm test`, `npm run build` dentro de `web/`. Cloudflare Pages: diretório raiz `web`, comando `npm run build`, saída `dist`. Configure apenas VITE_SUPABASE_URL e VITE_SUPABASE_PUBLISHABLE_KEY do projeto autorizado existente; jamais service_role ou sb_secret_. Sem configuração, a UI fica explicitamente indisponível. A sessão do novo domínio é própria; não se copiam tokens de admin.centralldark.com. Não configure credenciais reais em previews públicos não aprovados.
 
 ## Proveniência e limites

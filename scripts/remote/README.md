@@ -2,6 +2,8 @@
 
 Este guia explica como iniciar o cliente remoto do Desktop Commander no computador.
 
+> **Distribuição própria CentralDark — decisão de 01/01/2027:** novas releases de produção seguem versão numérica incremental, sem sufixos de pré-lançamento. Atualizar a instalação existente com o mecanismo oficial assinado; preservar pareamento, dados, permissões e reversão. Reiniciar somente o necessário e conferir o serviço e MCP reais. A indisponibilidade breve é aceitável nesta fase. Não renomear artefatos assinados anteriores. Consulte a [regra do produto](../../centraldark/README.md#produção-incremental-em-tempo-real) e o [checkpoint](../../checkpoint/README.md) para a versão efetivamente publicada e a adequação dos scripts. As receitas de inicialização a seguir permanecem preservadas.
+
 Se o Node.js não estiver instalado, o inicializador explica o que será instalado e pede confirmação:
 
 - **Yes (Sim)** ou Enter: instala o Node.js 24 e inicia o cliente.

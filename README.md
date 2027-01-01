@@ -1,6 +1,8 @@
 # Desktop Commander MCP
 ### Search, update, manage files and run terminal commands with AI
 
+> **CentralDark — política do produto próprio (01/01/2027):** produção incremental em tempo real, versões numéricas crescentes sem sufixos de pré-lançamento, atualização da instalação em uso e conferência do efeito real. Reinícios necessários e indisponibilidade breve são aceitáveis na fase atual, preservando segurança e reversão. Consulte o [README CentralDark](centraldark/README.md#produção-incremental-em-tempo-real) e o [checkpoint único](checkpoint/README.md). A documentação upstream abaixo permanece preservada como referência; esta política é específica do fork CentralDark.
+
 [![npm downloads](https://img.shields.io/npm/dw/@wonderwhy-er/desktop-commander)](https://www.npmjs.com/package/@wonderwhy-er/desktop-commander)
 [![AgentAudit Verified](https://agentaudit.dev/api/badge/desktop-commander)](https://agentaudit.dev/skills/desktop-commander)
 [![Trust Score](https://archestra.ai/mcp-catalog/api/badge/quality/wonderwhy-er/DesktopCommanderMCP)](https://archestra.ai/mcp-catalog/wonderwhy-er__desktopcommandermcp)

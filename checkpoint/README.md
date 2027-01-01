@@ -2,6 +2,24 @@
 
 > Owner: ServerVpss/CentralDarkDesktopCommanderMCP. Este é o único checkpoint ativo do produto, na raiz do seu repositório Git: `checkpoint/README.md`. O [checkpoint MCP do Core](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/checkpoint/mcp.md) permanece no lugar e continua responsável pelo MCP interno. Não copiá-lo integralmente nem manter outro checklist ativo do produto.
 
+## Direção vigente do CHEFE — produção incremental em tempo real (01/01/2027)
+
+<!-- CD-PRODUCTION-INCREMENTAL-20270101 -->
+Esta decisão é o contexto operacional vigente do produto CentralDarkDesktopCommanderMCP / Segredo Agente Remoto. A regra do produto está no [README CentralDark](../centraldark/README.md#produção-incremental-em-tempo-real). Os rastros anteriores continuam históricos: não renomear releases, tags ou artefatos assinados.
+
+- O produto real em uso é a referência. Evoluir site, API, MCP, backend, agente, instalador e demais componentes na mesma instalação ativa. Não exigir outra instalação, homologação permanente, janela de manutenção ou espera artificial entre validação e produção.
+- Cada melhoria autorizada segue diretamente: recuperar último estado comprovado, aplicar menor delta, validar proporcionalmente, publicar e implantar imediatamente no alvo real, conferir efeito e registrar neste mesmo checkpoint. Respeitar escritor único, dependências, assinatura, dados, permissões e gates obrigatórios.
+- Publicações de produção usam uma sequência numérica incremental, sem sufixos de pré-lançamento nem marcação de prerelease. Exemplo de transição: `0.3.8-alpha.4` (histórico) → `0.3.9` → `0.3.10` → `0.3.11`. Testes são validação interna, não nome ou canal do produto.
+- Reiniciar apenas os serviços afetados quando necessário. A indisponibilidade breve de alguns minutos é aceitável nesta fase de uso pelo CHEFE; recuperar o serviço e conferir o MCP/site real. Reavaliar essa tolerância quando houver clientes ou dependências externas relevantes.
+- Manter uma instalação funcional e a reversão verificável; não multiplicar executores, permissões ou serviços. Não confundir autorização de implantação com autorização de acesso a dados ou alteração de proteção.
+
+**Último estado comprovado herdado:** [produção assinada v0.3.8-alpha.4](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.4), [CI 153 aprovados, 0 falhas, 3 ignorados](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53135870037), e [recibo de implantação, instalador público e MCP](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/1a03a4e3f5bd6b50d09e1cb15317dcab60bf5fa0). As pendências de outras capacidades e clientes OAuth mantêm seus próprios critérios.
+
+**NEXT_CURSOR desta decisão:** reconciliar o gerador e sincronizador de versão, publicador, workflows, instalador/atualizador e consumidores pertinentes para a próxima versão numérica de produção, preservando o fluxo assinado. Registro documental não implementa o novo versionamento, não publica nova release e não reinicia serviços.
+
+#OBSERVACOES#: owner CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md e README CentralDark; data 2027-01-01; escopo decisão de versionamento e implantação incremental; base 1a03a4e3f5bd6b50d09e1cb15317dcab60bf5fa0; efeito esperado leitura inicial dos agentes; aceite documental: preservar conteúdo anterior e conferir o mesmo delta na MAIN; execução de runtime não solicitada neste registro.
+<!-- /CD-PRODUCTION-INCREMENTAL-20270101 -->
+
 ## Pareamento Linux — 01/01/2027
 
 - Owner: cliente `centraldark/cli.mjs`, API `src/remote-http-backend.ts`, portal `web/src/routes/mcp-autorizar-headless.tsx`. Base `6d6c3a6cc7ee46910a8cc6b83e988dc693fe9669`; trabalho de bancada, sem deploy.

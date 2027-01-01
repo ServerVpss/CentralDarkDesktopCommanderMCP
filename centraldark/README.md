@@ -1,5 +1,17 @@
 # Pacote CentralDark em preparação
 
+## Produção incremental em tempo real
+
+<!-- CD-PRODUCTION-INCREMENTAL-20270101 -->
+**Decisão do CHEFE — 01/01/2027.** Colocou no ar, é produção. O site e todos os componentes próprios deste produto evoluem continuamente sobre a instalação real em uso. A cada melhoria autorizada, aplicar o menor delta, validar de forma proporcional, publicar e implantar imediatamente pelo mecanismo oficial, conferir o funcionamento real e registrar no [checkpoint único](../checkpoint/README.md#direção-vigente-do-chefe--produção-incremental-em-tempo-real-01012027). Não exigir ambiente separado permanente, pausa de homologação ou confirmação repetida entre etapas elegíveis.
+
+- Versionamento: sequência numérica crescente, incrementando o último número nas atualizações normais. Próxima publicação numérica proposta após o histórico `0.3.8-alpha.4`: `0.3.9`, seguida de `0.3.10`, `0.3.11`. Sem sufixos alpha/beta/RC nem prerelease nas novas publicações de produção. Preservar tags, assinaturas e artefatos históricos.
+- Implantação: atualizar a instalação ativa, não criar outra. Reinício do componente afetado e indisponibilidade breve são aceitáveis durante esta fase de uso pelo CHEFE. Restaurar funcionamento e conferir; reavaliar a tolerância quando houver clientes ou dependências externas relevantes.
+- Segurança: manter validações e gates obrigatórios, assinatura, integridade, reversão, identidade, permissões, dados e escritor único. Testar não é criar um canal de pré-lançamento. Não ampliar autoridade nem ignorar falha material.
+- Aplicação técnica: a política entra em vigor como decisão documental; a adequação dos scripts de versão, publicação, distribuição e atualização fica registrada no checkpoint. As receitas e relatos anteriores permanecem histórico, não exigências de pausa ou nomenclatura para novas entregas.
+
+<!-- /CD-PRODUCTION-INCREMENTAL-20270101 -->
+
 ## Estado após sincronização upstream — 2026-12-20
 
 - Base oficial: `wonderwhy-er/DesktopCommanderMCP` em `f39c8a1d5811364c051012a83ccafd72d775c9dd`.
