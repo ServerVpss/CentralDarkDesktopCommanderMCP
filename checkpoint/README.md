@@ -859,3 +859,101 @@ FIXED_POINT: "SIM para integração do CSS, publicação dual e preservação da
 
 **#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T07:24:56.488043Z; escopo CSS do menu ativo e publicação incremental; código preservado na MAIN, efeito HTTP confirmado e regressão funcional não observada nos 61 testes. Manter os dois deltas anteriores e o histórico integral. Não confundir publicação com aceite visual pelo usuário.
 
+
+
+---
+
+## RASTRO !MCCC — OAuth: consentimento, recuperação e publicação Caddy (01/01/2027)
+
+**Estado do primeiro gate (histórico; revisão escura abaixo):** publicação técnica confirmada; **aparência inicial rejeitada pelo CHEFE** (fundo claro/amarelo pálido). A correção do tema escuro permanece pendente e pertence ao responsável de frontend. Não declarar aceite visual, FIXED_POINT global ou sincronização Pages desta revisão.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-AUTH-VISUAL-RECOVERY-20270101
+FINDING_ID: OAUTH-EXPIRED-CONTEXT-AND-DESIGN-SYSTEM
+DATA_ISO: 2027-01-01T07:42:38Z
+AGENTE: Jarvis (integracao temporaria), ci_core e terra_programador (candidatos), terra_desempenho (QA independente), terra_juiz (contraprova SQL)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: f6251dd2a61ce44fca4be7e3a9f6bdb6fef6cbde
+HEAD_SHA: e52292580d54340d3a0cdbb94dea5e31df1bdf56
+BLOB_SHA: "resource OAuth 17ece81c2e8b76e9db1113c211bf209408fe110a; HTML 407f7c9c556b41a2bf8081fa899a65d08e9bdbc1; backend 6a2683e07d017a01046fd188a6fa49c87efa1605; FE consent d09e5e6d5a9ec447639d1f156e783e6057824b8e"
+ARQUIVO: "13 caminhos exatos no commit e5229258; teste estrutural corrigido isoladamente em f6251dd2"
+LINHA: "src/commander-resource-oauth.ts, src/commander-oauth-consent-html.ts, src/remote-http-backend.ts, web/src/routes/mcp-autorizar.tsx e superfícies de autenticação; sem modificação web/src/styles.css"
+DESCOBERTA: "Worker 38 associações original preservado; discovery público/origem 200 e rotas SPA Caddy 200. Interface anteriormente expunha error.message de getAuthorizationDetails(authorization_id). A condição expirada sintética foi reproduzida, não se inspecionaram identificadores/tokens reais do CHEFE."
+HIPOTESE: "Recuperação deve distinguir contexto expirado/consumido, falha transitória e cliente máquina; renderização de consentimento deve reaproveitar Design System com seleção explícita por dispositivo."
+CAUSA: "Ciclo de autorização nativo e sessão/identificador condicionam consulta de detalhes; não se comprovou regressão 418/404 de roteamento. Teste CI antigo esperava select/option e foi reconciliado para radio cards; aparência inicial seguiu media query clara e foi rejeitada pelo CHEFE, correção escura pendente."
+BASELINE_T0: "Checkout baf23e5a; backend imagem 66d2c3d0fa2a1b5d690a6857840ac2c9bade52a5bfddc4274c9a890d94f81f59; Caddy ed339d728fe1d7d8f2f4fc73f2e2bae4c8463ea0b14314d18f16b6df5696dda1, previous 3e1e8bcc1623ed17a7aeab17e30ec80d9853aabe01bc858dc96b2df50dadfcce; Pages d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4; 24 grants, fila/consentimentos pendentes 0."
+MENOR_DELTA: "13 arquivos OAuth/FE/teste; sem phase2 receipts, sem novo serviço/rota, sem ampliar grants ou mover o backend. Imagem empacotada sobre base imutável existente após cache apk indisponível offline; Git archive exato e dist integral compilado. Uma alteração de imagem, mesma especificação. Um release antigo não referenciado movido atomicamente para arquivo, sem excluir bytes nem mudar MAX_RELEASES."
+TESTE: "Build TypeScript/Node24 completo, 4/4 testes focais backend (OAuth, PKCE, pairing, catálogo), web typecheck, 62/62 testes e Vite1648 módulos; FE Chrome33/33 e backend4 viewports em bancada; QA independente ZIP13/13, sem bloqueio funcional. CI f6251dd2: 118/119 PASS + 1 skip explícito de plataforma."
+RESULTADO_T1: "Backend 1/1 auth-tree-66f040c4, imagem sha256:33a60cc6e5981e2884d2b43672c17241f5187249060543c79edee5c7841c216b, non-image spec SHA256 40b1f2a5ac2ee2c1815704bbe056f668961289fd57d00d346ed4cd8985b8deaf inalterado; Caddy current bfda966623b85d448cd293ac128d98c94fdcd823c1fcefd0f47858f7f947dd47 e previous ed339d728fe1d7d8f2f4fc73f2e2bae4c8463ea0b14314d18f16b6df5696dda1. Pages antigo preservado, sincronização desta revisão suspensa por rejeição visual."
+CONTRAPROVA: "Public HTTPS: /auth, /mcp-autorizar, /reset-password, /auth/callback, /conta HTML200 no-store com JS/CSS exatos; marker e assets200/hash igual origem. Callback sintético expirado: humano400 recuperação sem formulário/dados brutos, máquina400 JSON authorization_expired, ambos no-store; não foi iniciada OAuth real. Juiz confirmou serviço1/1, Casa e Contabo online persistentes, 24 grants Casa, Contabo0, fila0, reservas0 aguardando/sem call, toolsets0 pendentes."
+EVIDENCIA_SHA256: 0359cfd47b9dbd7bd117ac7b06d37e06ade26f42c57935af66f945def01bede2
+RECIBO: "ZIP QA SHA256 ae89075b2b77394ec32892905a955ad2d20ee47963b3b562be179e5cea8d99fb; source-tree 66f040c443e3a0f45bd078fe347e16ace7cba4da; imagem e três JS runtime conferidos; watcher publicou bfda966...; backend e Caddy separados."
+STATUS: "TECNICAMENTE PUBLICADO CADDY/BACKEND; APARÊNCIA INICIAL REJEITADA, PAGES DESTA REVISÃO PENDENTE"
+DEPENDENCIAS: "Worker2141190d... 38 rotas sem alteração; Linux/headless preservado; Caddy/Traefik e watcher existentes; RDC mantido; nenhuma concessão nova. Snapshot anterior permanece para reversão."
+ULTIMO_PASS: "Backend público mcp-info200 pairingOnly=false/deviceQueue=true/headlessPairing=true, descoberta200, catálogo401/OPTIONS204, sem mutação de grants. JS/CSS públicos exatos; validação visual inicial não aceita."
+NEXT_CURSOR: "Responsável de frontend corrige somente tema inicial escuro (sem interferir na aparência da conta), valida fixture e prova visual real; integrar uma revisão pelo watcher. Sincronizar Pages com o artefato realmente aceito, não com esta aparência rejeitada. Não reiniciar backend por CSS/test-only."
+FIXED_POINT: "PARCIAL: backend, contrato e fonte/runtime Caddy comprovados; aceite visual, fallback atualizado e prova de OAuth integral real permanecem pendentes."
+```
+
+**Provas e rollback:** [commit fonte](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/e52292580d54340d3a0cdbb94dea5e31df1bdf56), [teste corrigido](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/f6251dd2a61ce44fca4be7e3a9f6bdb6fef6cbde), [link autenticação](https://mcp.centralldark.com/auth), [marker público](https://mcp.centralldark.com/_centraldark/build-version.json). Hash index `76f4e681de210eff25370eadb1bc8aafecd1522371fa5225a8c4b0c11963e002`; JS `assets/index-gQ-XJQgb.js` SHA256 `d600cdd210e97f460010a9ad747ff7cc333f7d10af10ff21ea05023db13965b8`; CSS `assets/index-C5J7f0IF.css` SHA256 `577ecd7a2dafa69d0453416afbcc3b6541f27ff4cfd8576c620e5ba6e4eb215a`. Imagem anterior preservada; Caddy previous ed339d..., release 3e1e8... também mantida. Versão b79ece69d4cb9d9f734bddd2018918df333a7fd9f5f727680e44f48ced1f0d04 movida de `web/.deploy/releases/` para `web/.deploy/archive/` (mesmo inode 2049:7155750, conteúdo SHA256 `688e59c5c94d2e0ad9fbf953ce69c9a4a8fe6981373e5b58cc7b88c1c08d74ab`); nenhuma exclusão. Somente o serviço do watcher foi reiniciado para limpar a decisão de retenção memorizada. Pages fallback antigo d49c61ac... sem alteração.
+
+**Recibo canônico SHA256** (JSON em uma linha):
+
+```json
+{"source":"e52292580d54340d3a0cdbb94dea5e31df1bdf56","testOnly":"f6251dd2a61ce44fca4be7e3a9f6bdb6fef6cbde","tree":"66f040c443e3a0f45bd078fe347e16ace7cba4da","image":"sha256:33a60cc6e5981e2884d2b43672c17241f5187249060543c79edee5c7841c216b","nonImage":"40b1f2a5ac2ee2c1815704bbe056f668961289fd57d00d346ed4cd8985b8deaf","release":"bfda966623b85d448cd293ac128d98c94fdcd823c1fcefd0f47858f7f947dd47","index":"76f4e681de210eff25370eadb1bc8aafecd1522371fa5225a8c4b0c11963e002","js":"d600cdd210e97f460010a9ad747ff7cc333f7d10af10ff21ea05023db13965b8","css":"577ecd7a2dafa69d0453416afbcc3b6541f27ff4cfd8576c620e5ba6e4eb215a","archive":"b79ece69d4cb9d9f734bddd2018918df333a7fd9f5f727680e44f48ced1f0d04","archiveContents":"688e59c5c94d2e0ad9fbf953ce69c9a4a8fe6981373e5b58cc7b88c1c08d74ab","qaZip":"ae89075b2b77394ec32892905a955ad2d20ee47963b3b562be179e5cea8d99fb","fallback":"d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4","appearance":"REJECTED_DARK_PENDING","toolGrants":24,"activeCalls":0}
+```
+
+**#OBSERVACOES#:** owner Commander Web e OAuth; registro docs-only; preserva história e separa execução técnica de aprovação estética. Sem deploy adicional neste registro.
+
+---
+
+## RASTRO !MCCC — correção do tema inicial escuro e sincronização do fallback (01/01/2027)
+
+Continuidade direta do RASTRO anterior, sem novo motor, rota, deploy de backend ou alteração de permissões. A revisão de fundo claro rejeitada foi substituída pela paleta escura/dourada solicitada.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-AUTH-DARK-DEFAULT-20270101
+FINDING_ID: AUTH-LIGHT-MEDIA-OVERRIDE
+DATA_ISO: 2027-01-01T07:52:19Z
+AGENTE: Jarvis (integracao temporaria), terra_programador (CSS e fixture), ci_core (contraprova backend), terra_juiz (contraprova SQL)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: adb4f0095dca2d9052bfd605861cfb9a600edfb4
+HEAD_SHA: adb4f0095dca2d9052bfd605861cfb9a600edfb4
+BLOB_SHA: 22a302c450a82e99c53cefe1254d459e2aaa5de9
+ARQUIVO: web/src/components/auth-panel.css
+LINHA: "remoção exclusiva das três linhas @media(prefers-color-scheme:light) que sobrescreviam .cd-auth-shell"
+DESCOBERTA: "CHEFE rejeitou aparência inicial clara/amarela, publicador já funcional. O CSS standalone era sobrescrito pelo esquema claro do sistema; backend estático de consentimento já mantinha tema escuro/dourado. Sem mudança no tema selecionável da conta."
+HIPOTESE: "Retirar somente override automático da tela inicial mantém os tokens escuros e preserva o funcionamento, sem recompilar/reiniciar o backend."
+CAUSA: "@media(prefers-color-scheme:light) no CSS da autenticação, não falha de Caddy, Worker, banco ou compilação."
+BASELINE_T0: "Fonte e5229258, CSS1ccae82f71892b9d9c1e84c03ada29ae9008d190, Caddy bfda966623b85d448cd293ac128d98c94fdcd823c1fcefd0f47858f7f947dd47, previous ed339d728fe1d7d8f2f4fc73f2e2bae4c8463ea0b14314d18f16b6df5696dda1, Pages d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4. f6251dd2 é sucessor de teste apenas, sem efeito runtime."
+MENOR_DELTA: "Commit adb4f009 altera somente auth-panel.css (-3 linhas), SHA256 b209052bdf1c6ddd97f20c2952ba0c2c008d41f20ec4086b41bbd31d8cbe1647. Watcher original promove nova revisão. Uma versão antiga não referenciada arquivada atomicamente, sem exclusão, sem alterar limite. Pages direct upload do mesmo artefato público, sem compilação independente."
+TESTE: "33/33 cenários Chrome (5 rotas × 3 larguras × temas OS claro/escuro + recuperação e headless), sem overflow ou rede externa; backend estático escuro/dourado 6/6 nos dois esquemas OS e três larguras. HTML e assets públicos conferidos, JS mesmo SHA256 do primeiro release. CI de f625 remoto verde 118/119 +1 skip, workflows aplicáveis conferidos."
+RESULTADO_T1: "Caddy current bb05e03857bc5b7b3fd4a3c0dcacfa5f4b0a0cd1af5c9f84e11ed784ac87d153, previous bfda966623b85d448cd293ac128d98c94fdcd823c1fcefd0f47858f7f947dd47; ed339d preservado. Pages canonical produção 56d22609-533d-4d92-93ec-2a13ae766206 success, domínio pages.dev apenas, marcador igual Caddy. Backend auth-tree-66f040c4/33a60cc6 inalterado."
+CONTRAPROVA: "Public TLS /auth e /mcp-autorizar HTML200 no-store, JS/CSS refs corretas, marker200 e hashes exatos. Fallback deployment15/15 arquivos byte-idênticos e alias3/3 marker/JS/CSS, total18/18 HTTP200. Root observou tela real escura/dourada e pedido OAuth Contabo para três capacidades às 07:44:57Z, espera de confirmação local exibida; expirou às 07:46:57Z, nenhuma concessão emitida, Casa24 intactas. Usuário foi orientado a solicitar novo fluxo só quando terminal pronto; não registrar IDs/tokens nem declarar execução das três capacidades."
+EVIDENCIA_SHA256: 477a885de3f170e92be003eae2b5c5a47a97d89aa8efaaff668576aad7348e7b
+RECIBO: "Worker2141190d...38 rotas intocadas; publicação nativa watcher log bb05e038; Pages direct upload BLAKE3 de 15 ativos públicos + _headers, 4 faltantes enviados e todos presentes, 56d22609 success. Arquivo público transferido SHA256 1b229e4f94a2d60e56d28cb9b13da6e5e553a4b57331d6d646fab91585fa4f5d. Biblioteca BLAKE3 apenas ambiente descartável Dot Cloud, não VPS."
+STATUS: "CADDY E PAGES SINCRONIZADOS / TEMA ESCURO CORRIGIDO E OBSERVADO / ACEITE HUMANO FINAL E MCP CONTABO PENDENTES"
+DEPENDENCIAS: "Mesmo backend, Worker, Caddy e Pages; sem DNS, porta, permissão ou reinício do backend. 24 grants Casa preservadas, Contabo sem grants. RDC mantido até prova real das três capacidades."
+ULTIMO_PASS: "Public marker bb05e038 igual fallback; CSS escuro 1ae26d18..., JS d600cdd... idêntico ao release anterior; recuperação OAuth e espera observadas, sem execução/novo grant."
+NEXT_CURSOR: "CHEFE confirma visual; retomar fluxo Contabo fresco apenas com terminal pronto e autorização aplicável, mantendo RDC até comprovar arquivos, processos e terminal. Não reexecutar o pedido expirado nem repetir publicação por docs-only."
+FIXED_POINT: "SIM para correção técnica CSS, publicação Caddy/Pages e preservação de rollback; PENDENTE para aceite humano final e autorização/execução real das três capacidades Contabo."
+```
+
+**Provas:** [commit CSS](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/adb4f0095dca2d9052bfd605861cfb9a600edfb4), [autenticação](https://mcp.centralldark.com/auth), [marker principal](https://mcp.centralldark.com/_centraldark/build-version.json), [fallback](https://56d22609.centraldark-mcp.pages.dev/_centraldark/build-version.json). SHA256 index `e73b167bdcdc35c8d950d2c9592c10ec12a29258a1aa476ebe0acdfd81c52264`; JS `index-2QWH2FqH.js` `d600cdd210e97f460010a9ad747ff7cc333f7d10af10ff21ea05023db13965b8`; CSS `index-Bvg2AIYg.css` `1ae26d18dd2380a9c53f47164fbc5083116c3244eda1afa14eb8e017dc507d11`. Arquivado `040e803da799ece46fd07fc5ffe588b4e9f5c209cf7b14b19c6d17b4564eccb8` de `web/.deploy/releases/` para `web/.deploy/archive/`, inode 2049:7078088, conteúdo SHA256 `e85575e0b37ce12bd81cede348560260328ead4751f8d9eb8c116ccfc1df2a65`; sem exclusão. Rollback Caddy previous bfda966..., Pages d49c61ac..., backend não alterado neste delta.
+
+**Recibo canônico SHA256** (JSON em uma linha):
+
+```json
+{"source":"adb4f0095dca2d9052bfd605861cfb9a600edfb4","parent":"f6251dd2a61ce44fca4be7e3a9f6bdb6fef6cbde","cssSource":"b209052bdf1c6ddd97f20c2952ba0c2c008d41f20ec4086b41bbd31d8cbe1647","release":"bb05e03857bc5b7b3fd4a3c0dcacfa5f4b0a0cd1af5c9f84e11ed784ac87d153","index":"e73b167bdcdc35c8d950d2c9592c10ec12a29258a1aa476ebe0acdfd81c52264","js":"d600cdd210e97f460010a9ad747ff7cc333f7d10af10ff21ea05023db13965b8","css":"1ae26d18dd2380a9c53f47164fbc5083116c3244eda1afa14eb8e017dc507d11","archive":"040e803da799ece46fd07fc5ffe588b4e9f5c209cf7b14b19c6d17b4564eccb8","archiveContents":"e85575e0b37ce12bd81cede348560260328ead4751f8d9eb8c116ccfc1df2a65","fallback":"56d22609-533d-4d92-93ec-2a13ae766206","oldFallback":"d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4","backendImage":"sha256:33a60cc6e5981e2884d2b43672c17241f5187249060543c79edee5c7841c216b","qaChrome":"33/33","userVisual":"dark_observed_acceptance_pending","contaboRequest":"2027-01-01T07:44:57Z","expired":"2027-01-01T07:46:57Z","contaboGrantIssued":0,"casaGrants":24,"pagesVerified":18,"caddyMarker":"bb05e03857bc5b7b3fd4a3c0dcacfa5f4b0a0cd1af5c9f84e11ed784ac87d153","pagesDomain":"centraldark-mcp.pages.dev"}
+```
+
+**#OBSERVACOES#:** documentação exclusiva do owner; fonte runtime já aplicada, novo commit documental não deve gerar nova promoção nem reiniciar serviços. Prova técnica do site não equivale a autorização real de ferramentas no Contabo.
+
