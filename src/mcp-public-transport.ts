@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {CommanderExactPublicTools,publicInputSchema} from './commander-exact-public-tools.js';
+import {CommanderExactPublicTools,publicExactDescriptor} from './commander-exact-public-tools.js';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {ListToolsRequestSchema,CallToolRequestSchema,type ListToolsResult,type CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -15,7 +15,7 @@ const DESCRIPTORS=JSON.parse(readFileSync(new URL('./commander-tool-manifest.jso
 const authDescriptor=(scope:string)=>[{type:'oauth2',scopes:[scope]}];
 const withAuth=(d:any,scope:string)=>({...d,securitySchemes:authDescriptor(scope),_meta:{...(d._meta??{}),securitySchemes:authDescriptor(scope)}});
 const legacyDescriptor=()=>withAuth({name:TOOL,title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}},SCOPE);
-const exactDescriptors=()=>DESCRIPTORS.filter((t:any)=>t.name!==TOOL).map((t:any)=>withAuth({name:t.name,title:t.title,description:t.title,inputSchema:publicInputSchema(t.inputSchema),annotations:t.annotations},'mcp.tools'));
+const exactDescriptors=()=>DESCRIPTORS.filter((t:any)=>t.name!==TOOL).map((t:any)=>withAuth(publicExactDescriptor(t),'mcp.tools'));
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export type CommanderMcpPrincipal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type Receipt={call_id:string;status:string;result:unknown};

@@ -30,7 +30,7 @@ try{
   calls=[];r=await req('/disabled'+path,method,b);assert.equal(r.status,503);assert.equal(calls.length,0);
   r=await req(path+'?owner=foreign',method,b);assert.equal(r.status,400);assert.equal(calls.length,0);
   r=await req(path,method,b,token,{Origin:'https://chatgpt.com'});assert.equal(r.status,400);assert.equal(calls.length,0);
-  if(method==='POST'){r=await req(path,method,{...b,p_native_digest:'other'});assert.equal(r.status,400);assert.equal(calls.length,1);}
+  if(method==='POST'){r=await req(path,method,{...b,p_native_digest:'other'});assert.equal(r.status,400);assert.equal(calls.length,path.endsWith('/finish')?0:1);}
  }
  calls=[];let r=await req('/device/calls/wrong/claim','POST',{args_digest:args,policy_digest:policy});assert.equal(r.status,400);assert.equal(calls.length,0);
  r=await req('/device/calls/'+id+'/claim','GET');assert.equal(r.status,405);assert.equal(calls.length,0);

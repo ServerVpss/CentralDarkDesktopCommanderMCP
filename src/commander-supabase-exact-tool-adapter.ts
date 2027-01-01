@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import fs from 'node:fs';
+import {projectHistoricalReceipt} from './commander-exact-public-tools.js';
 import {createHash} from 'node:crypto';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type P={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
@@ -23,7 +24,7 @@ export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,
  async function exactAuthority(token:string,p:P,tool:string){
   if(!readiness||!permitted(p)||!definitions.has(tool))return null;
   const r=await admin.rpc('mcp_commander_tool_list',{p_access_digest:hash(token)});
-  if(r.error||!Array.isArray(r.data)||r.data.length>24)return null;
+  if(r.error||!Array.isArray(r.data)||r.data.length>31)return null;
   const matches=r.data.filter((x:any)=>x?.name===tool);
   if(matches.length!==1||!rowMatches(matches[0]))return null;
   const row:ExactRow=matches[0];
@@ -33,7 +34,23 @@ export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,
  }
  return {
   exactAuthority,
-  async reserve(accessDigest:string,tool:string,args:unknown,key:string,deadline:string){
+  // Current bearer is validated again by the existing SQL authority for the
+  // original tool/reservation. Device online/readiness is not an execution grant.
+  async historicalResult(token:string,p:P,id:string){
+   if(!permitted(p)||typeof token!=='string'||!token||!UUID.test(id))return null;
+   const canonicalId=id.toLowerCase();
+   const r=await admin.rpc('mcp_commander_tool_result',{p_access_digest:hash(token),p_reservation:canonicalId});
+   if(r.error||!permitted(p))return null;
+   return projectHistoricalReceipt(canonicalId,r.data);
+  },
+   // Consult only the current OAuth and exact grant metadata; no native
+   // readiness or execution path is needed to read historical evidence.
+   async libraryResult(token:string,p:P,tool:string|null){
+    if(!permitted(p)||typeof token!=='string'||!token||tool!==null&&!/^[a-z][a-z0-9_]{0,63}$/.test(tool))return null;
+    const r=await admin.rpc('mcp_commander_tool_library',{p_access_digest:hash(token),p_tool:tool});
+    return !r.error&&permitted(p)?r.data:null;
+   },
+   async reserve(accessDigest:string,tool:string,args:unknown,key:string,deadline:string){
    if(!readiness||!hex.test(accessDigest)||!hex.test(key)||!definitions.has(tool))return null;
    const r=await admin.rpc('mcp_commander_tool_reserve',{p_access_digest:accessDigest,p_tool:tool,p_args:args,p_request_key:key,p_deadline:deadline});
    const d=r.data;

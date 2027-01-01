@@ -12,6 +12,13 @@ function exactKeys(b:Body,keys:string[]){return Object.keys(b).length===keys.len
 function hex(v:unknown):v is string{return typeof v==='string'&&HEX.test(v);}
 function id(v:unknown):v is string{return typeof v==='string'&&UUID.test(v);}
 function bool(v:unknown):v is boolean{return typeof v==='boolean';}
+function nativeDispatchReceipt(v:unknown,status:unknown):v is Body{
+ if(!v||typeof v!=='object'||Array.isArray(v))return false;
+ const r=v as Body,ms=r.native_dispatch_elapsed_ms;
+ return exactKeys(r,['version','native_dispatch_elapsed_ms','terminal'])
+  &&r.version==='native_dispatch_v1'&&r.terminal===status
+  &&typeof ms==='number'&&Number.isSafeInteger(ms)&&ms>=0&&ms<=45000;
+}
 async function body(req:IncomingMessage,max:number):Promise<Body>{
  if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']??'')))throw Error('invalid_body');
  if(Number(req.headers['content-length']??0)>max)throw Error('body_too_large');
@@ -46,6 +53,17 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
  if(target&&!id(target))return fail(400,'invalid_identifier');
  const p_native_digest=digest(bearer);
  try{
+  // Finish payloads are bounded and validated before any RPC. Older clients
+  // keep the exact six-argument RPC; only a valid versioned receipt adds arg 7.
+  let terminal:Body|undefined;
+  if(action==='finish'){
+   const b=await body(req,600000),hasReceipt=Object.prototype.hasOwnProperty.call(b,'native_receipt');
+   const keys=hasReceipt?['claim_id','status','result','native_receipt']:['claim_id','status','result'];
+   if(!exactKeys(b,keys)||!id(b.claim_id)||(b.status!=='completed'&&b.status!=='failed')
+    ||(b.status==='completed'&&(b.result===null||b.result===undefined||Buffer.byteLength(JSON.stringify(b.result))>524288))
+    ||(b.status==='failed'&&b.result!==null)||(hasReceipt&&!nativeDispatchReceipt(b.native_receipt,b.status)))return fail(400,'invalid_terminal_receipt');
+   terminal=b;
+  }
   const identity=await admin.rpc('mcp_commander_native_device_identity',{p_access_digest:p_native_digest});
   if(identity.error||!identity.data)return fail(401,'unauthorized');
   let name:string;let args:Body={p_native_digest};
@@ -57,7 +75,11 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
    args={...args,p_reservation:target};name='mcp_commander_tool_'+action;
    if(action==='decide'||action==='claim'){const b=await body(req,4096);const keys=action==='decide'?['args_digest','policy_digest','approve','guard_ok','local_confirmation']:['args_digest','policy_digest'];if(!exactKeys(b,keys)||!hex(b.args_digest)||!hex(b.policy_digest))return fail(400,'invalid_claim');args={...args,p_args_digest:b.args_digest,p_policy_digest:b.policy_digest};
     if(action==='decide'){if(!bool(b.approve)||!bool(b.guard_ok)||!bool(b.local_confirmation))return fail(400,'invalid_decision');args={...args,p_approve:b.approve,p_guard_ok:b.guard_ok,p_local_confirmation:b.local_confirmation};}
-   }else if(action==='finish'){const b=await body(req,600000);if(!exactKeys(b,['claim_id','status','result'])||!id(b.claim_id)||(b.status!=='completed'&&b.status!=='failed')||(b.status==='completed'&&(b.result===null||b.result===undefined||Buffer.byteLength(JSON.stringify(b.result))>524288))||(b.status==='failed'&&b.result!==null))return fail(400,'invalid_terminal_receipt');args={...args,p_claim:b.claim_id,p_status:b.status,p_result:b.result,p_error:b.status==='failed'?'LOCAL_EXECUTION_FAILED':null};}
+   }else if(action==='finish'){
+    const b=terminal!;
+    args={...args,p_claim:b.claim_id,p_status:b.status,p_result:b.result,p_error:b.status==='failed'?'LOCAL_EXECUTION_FAILED':null};
+    if(Object.prototype.hasOwnProperty.call(b,'native_receipt'))args.p_native_receipt=b.native_receipt;
+   }
   }
   const result=await admin.rpc(name,args);
   if(result.error)return fail(result.error.code==='42501'?403:result.error.code==='22023'?400:503,'native_exact_request_denied');

@@ -9,6 +9,7 @@ import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, Circl
 import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { accountDevicePresence } from "@/lib/account-device-presence";
 
 const ENDPOINT = "https://mcp.centralldark.com/api/mcp";
 const items = [
@@ -95,6 +96,7 @@ function Devices({ user }: { user: User }) {
     } finally { if (id === generation.current) setBusy(false); }
   }, [user.id]);
   React.useEffect(() => { void refresh(); return () => { ++generation.current; }; }, [refresh]);
+  const presence = devices === null ? null : accountDevicePresence(devices);
   const revoke = async (device?: AccountDevice) => {
     if (busy || !devices?.length) return;
     if (!window.confirm(device ? "Revogar o acesso e remover o registro deste dispositivo?" : "Revogar o acesso de todos os dispositivos vinculados à sua conta?")) return;
@@ -118,10 +120,11 @@ function Devices({ user }: { user: User }) {
       </div>}
       <div className="cd-account-card-heading mt-4"><h3>Dispositivos da conta</h3><div className="flex flex-wrap gap-2"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton disabled={busy || !devices?.length} onClick={() => void revoke()}>Revogar todos</AccountButton></div></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
+      {presence && <p role="status" className="cd-account-muted text-sm">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
       {devices === null ? <p className="cd-account-muted">{busy ? "Consultando servidor…" : "Estado desconhecido (UNKNOWN). Nenhum dispositivo foi presumido offline."}</p>
       : devices.length === 0 ? <div className="cd-account-empty"><Monitor size={27}/><h3>Nenhum dispositivo vinculado</h3><p>Adicione um dispositivo para começar.</p></div>
-      : devices.map(device => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-4" key={device.device_id}>
-        <div className="min-w-0"><strong className="break-all">{device.device_name}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
+      : presence!.devices.map(device => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-4" key={device.device_id}>
+        <div className="min-w-0"><strong className="break-all">{presence!.labelFor(device)}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
         <div className="flex flex-wrap items-center gap-2"><span className={device.status === "online" ? "text-emerald-400" : "cd-account-muted"}>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
         {device.status !== "online" && <AccountButton disabled={busy} onClick={() => setAdding(true)}>Reconectar</AccountButton>}
         <AccountButton disabled={busy} onClick={() => void revoke(device)}>{device.status === "online" ? "Revogar" : "Remover"}</AccountButton></div>

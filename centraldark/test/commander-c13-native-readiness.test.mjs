@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createNativeReadiness} from '../../dist/commander-native-readiness.js';
-const owner='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',device='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',session='cccccccc-cccc-4ccc-cccc-cccccccccccc',nativeSession='dddddddd-dddd-4ddd-dddd-dddddddddddd',grant='eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee',incarnation='ffffffff-ffff-4fff-ffff-ffffffffffff',pin='2eb45353e94fb85e13029975e02b81968fb7cc6271e6c9b0ea9cb5eabdd8c441',policyDigest='b'.repeat(64),nativeDigest='c'.repeat(64),now=Date.now();
+const owner='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',device='bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',session='cccccccc-cccc-4ccc-cccc-cccccccccccc',nativeSession='dddddddd-dddd-4ddd-dddd-dddddddddddd',grant='eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee',incarnation='ffffffff-ffff-4fff-ffff-ffffffffffff',pin='bd500c9619d2a0bd032981dbcac2b6efbfb744d177dd75d7edc9fa3dc3e81e2f',policyDigest='b'.repeat(64),nativeDigest='c'.repeat(64),now=Date.now();
 const p={ownerId:owner,deviceId:device,sessionId:session,grantId:grant,clientId:'https://chatgpt.com/oauth/client.json',resource:'https://mcp.centralldark.com/api/mcp',scopes:['mcp.tools'],expiresAt:now+10000};
 const row={name:'get_config',policyDigest,schemaDigest:'b1fbc9064257dbfe7e33ffd2ee756295c189c194a8e3a1543a9b7952c6db240b',guard:'redact-config',effect:'read'};
 const processRow={name:'list_processes',policyDigest,schemaDigest:'f973399805c1c233633f5196cf8e2ad40ee100b94996d711dcd030813b671bc5',guard:'device',effect:'read'};

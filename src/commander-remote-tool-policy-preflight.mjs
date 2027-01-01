@@ -92,6 +92,7 @@ export function validateRemoteToolArgs(tool,args){
   const e=catalogue.get(tool);
   if(!e||!e.policy.remotePotential||!object(args))return false;
   digest(args);
+  if(tool==='interact_with_window'&&((args.action==='click'&&Object.hasOwn(args,'value'))||(args.action==='set_value'&&typeof args.value!=='string')))return false;
   return e.validate(args)&&extraValidation(tool,args);
  }catch{return false;}
 }

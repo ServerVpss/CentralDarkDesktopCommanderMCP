@@ -3,8 +3,8 @@
   "description": "Inventory and policy requirements only; not authorization, availability, or runtime proof.",
   "motor": {
     "version": "0.3.3",
-    "serverSha256": "43c8e03536174d0f2b352db828ea500e3099da2bee9ae83fc596054411e1e2c1",
-    "schemasSha256": "7d4c62e2099d757d8fba68011cfe25d3088426f56c0b77d5b8fa3edb4ec49c2c"
+    "serverSha256": "b6751d5480a7c77872f56d802a1235b3aac85659477db4e43bb6acaac17007bd",
+    "schemasSha256": "b64909340cfb48f13746a377c8810ccea6afff1a70c7e5e575961458994be110"
   },
   "tools": [
     {
@@ -985,6 +985,683 @@
         "remotePotential": true,
         "defaultGranted": false,
         "visibility": "base"
+      }
+    },
+    {
+      "name": "list_monitors",
+      "title": "List Monitors",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "description": "List monitor identifiers, primary flag and physical bounds through the authenticated native application. Read only; no captured pixels, windows or input.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "monitors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "display_id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
+                    },
+                    "primary": {
+                      "type": "boolean"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "display_id",
+                    "primary",
+                    "x",
+                    "y",
+                    "width",
+                    "height"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "monitors"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "visual.monitors.read",
+        "approval": "grant",
+        "guard": "device-monitor-read",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "list_windows",
+      "title": "List Windows",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "display_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 99
+          }
+        },
+        "required": [
+          "display_id"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "description": "List visible windows on the selected monitor, with metadata and short-lived authenticated window references. No titles, pixels or input.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "windows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "display_id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 99
+                    },
+                    "pid": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "hwnd": {
+                      "type": "string"
+                    },
+                    "foreground": {
+                      "type": "boolean"
+                    },
+                    "x": {
+                      "type": "integer"
+                    },
+                    "y": {
+                      "type": "integer"
+                    },
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "window_token": {
+                      "type": "string",
+                      "maxLength": 2048
+                    }
+                  },
+                  "required": [
+                    "display_id",
+                    "pid",
+                    "hwnd",
+                    "foreground",
+                    "x",
+                    "y",
+                    "width",
+                    "height",
+                    "window_token"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "windows"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "read",
+        "risk": "moderate",
+        "capability": "visual.windows.read",
+        "approval": "grant",
+        "guard": "device-window-list",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "get_window_state",
+      "title": "Get Window State",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window_token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+\\.[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "window_token"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "description": "Read the accessibility structure of the exact window from a fresh authenticated reference. No input or screenshots.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "snapshot_id": {
+                "type": "string"
+              },
+              "elements_complete": {
+                "type": "boolean"
+              },
+              "total_element_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "elements": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "element_index": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "element_token": {
+                      "type": "string",
+                      "maxLength": 4096
+                    },
+                    "frame": {
+                      "type": "object",
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        },
+                        "w": {
+                          "type": "number"
+                        },
+                        "h": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "w",
+                        "h"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "element_index",
+                    "role",
+                    "label",
+                    "enabled"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "snapshot_id",
+              "elements_complete",
+              "total_element_count",
+              "elements"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "visual.window.state.read",
+        "approval": "grant",
+        "guard": "window-token-state",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "capture_window",
+      "title": "Capture Window",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window_token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+\\.[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "window_token"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "description": "Capture only the authorized exact window from a fresh authenticated reference. No input or desktop fallback.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "mime_type": {
+                "type": "string",
+                "const": "image/png"
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 960
+              },
+              "height": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 960
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 382500
+              }
+            },
+            "required": [
+              "mime_type",
+              "width",
+              "height",
+              "bytes"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "read",
+        "risk": "sensitive",
+        "capability": "visual.window.capture",
+        "approval": "grant",
+        "guard": "window-token-capture",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "set_halo_state",
+      "title": "Set Halo State",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window_token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+\\.[a-f0-9]{64}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "working",
+              "idle"
+            ]
+          }
+        },
+        "required": [
+          "window_token",
+          "state"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "description": "Set only the authorized target-window Halo to working or idle; uses a bounded owned lease, no global overlay or focus change.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "verified": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "working",
+                  "idle",
+                  "positioned",
+                  "clicked",
+                  "value_set",
+                  "unverifiable"
+                ]
+              }
+            },
+            "required": [
+              "verified",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "write",
+        "risk": "moderate",
+        "capability": "visual.halo.state",
+        "approval": "approval",
+        "guard": "window-token-halo-lease",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "move_agent_cursor",
+      "title": "Move Agent Cursor",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window_token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+\\.[a-f0-9]{64}$"
+          },
+          "x": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16384
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 16384
+          }
+        },
+        "required": [
+          "window_token",
+          "x",
+          "y"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false
+      },
+      "description": "Move only the virtual agent cursor within the authorized fresh window in physical pixels relative to its bounds; no physical mouse input.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "verified": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "working",
+                  "idle",
+                  "positioned",
+                  "clicked",
+                  "value_set",
+                  "unverifiable"
+                ]
+              }
+            },
+            "required": [
+              "verified",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "write",
+        "risk": "moderate",
+        "capability": "visual.cursor.move",
+        "approval": "approval",
+        "guard": "window-token-virtual-cursor",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
+      }
+    },
+    {
+      "name": "interact_with_window",
+      "title": "Interact With Window",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "window_token": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 2048,
+            "pattern": "^[A-Za-z0-9_-]+\\.[a-f0-9]{64}$"
+          },
+          "element_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "click",
+              "set_value"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "window_token",
+          "element_index",
+          "snapshot_id",
+          "action"
+        ],
+        "additionalProperties": false,
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false
+      },
+      "description": "Click an exact accessibility element or set its safe editable value using a fresh matching snapshot, only after exact authorization. No key shortcuts, foreground fallback or arbitrary commands.",
+      "publicOutputSchema": {
+        "type": "object",
+        "properties": {
+          "reservation_id": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "verified": {
+                "type": "boolean"
+              },
+              "state": {
+                "type": "string",
+                "enum": [
+                  "working",
+                  "idle",
+                  "positioned",
+                  "clicked",
+                  "value_set",
+                  "unverifiable"
+                ]
+              }
+            },
+            "required": [
+              "verified",
+              "state"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "reservation_id",
+          "result"
+        ],
+        "additionalProperties": false
+      },
+      "policy": {
+        "category": "visual",
+        "effect": "write",
+        "risk": "high",
+        "capability": "visual.window.interact",
+        "approval": "approval",
+        "guard": "window-token-snapshot-effect",
+        "remotePotential": true,
+        "defaultGranted": false,
+        "visibility": "native-managed-only"
       }
     },
     {

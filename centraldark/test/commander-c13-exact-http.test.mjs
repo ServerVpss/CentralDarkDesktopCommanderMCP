@@ -47,8 +47,8 @@ try{
  const token=tokens.access_token;const init={jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-11-25',clientInfo:{name:'fixture',version:'1'},capabilities:{}}};
  r=await rpc(token,init);assert.equal(r.status,200);const sess=r.headers.get('mcp-session-id');await r.json();assert.ok(sess);
  r=await rpc(token,{jsonrpc:'2.0',method:'notifications/initialized'},sess);assert.equal(r.status,202);
- r=await rpc(token,{jsonrpc:'2.0',id:2,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools.map(t=>t.name),['get_config']);
- nativeReady=false;r=await rpc(token,{jsonrpc:'2.0',id:3,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools,[]);nativeReady=true;
+ r=await rpc(token,{jsonrpc:'2.0',id:2,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools.map(t=>t.name),['get_tool_result','get_tool_library','get_config']);
+ nativeReady=false;r=await rpc(token,{jsonrpc:'2.0',id:3,method:'tools/list'},sess);assert.deepEqual((await r.json()).result.tools.map(t=>t.name),['get_tool_result','get_tool_library']);nativeReady=true;
  const call={jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'get_config',arguments:{}}};
  r=await rpc(token,call,sess);let result=await r.json();assert.equal(JSON.parse(result.result.content[0].text).result.fixture,true);assert.ok(resultPolls>=2);assert.equal(requestMap.size,1);
  r=await rpc(token,call,sess);result=await r.json();assert.equal(JSON.parse(result.result.content[0].text).result.fixture,true);assert.equal(requestMap.size,1);

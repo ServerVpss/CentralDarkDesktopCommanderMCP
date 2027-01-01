@@ -17,7 +17,7 @@ const object=(x:unknown)=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 export function createToolsetConsentAdapter(admin:Pick<SupabaseClient,'rpc'>,resolvePolicy?:(c:VerifiedConsent,tool:string)=>Promise<Policy|null>){
  return {
   async prepare(c:VerifiedConsent,selection:Selected,consentId:string,codeDigest:string,challenge:string):Promise<Pending|null>{
-   if(!validContext(c)||!resolvePolicy||!UUID.test(consentId)||!HEX.test(codeDigest)||!CH.test(challenge)||!['lease','persistent'].includes(selection.duration)||(selection.duration==='persistent'&&c.bindingMode!=='persistent')||!Array.isArray(selection.tools)||selection.tools.length<1||selection.tools.length>24||new Set(selection.tools).size!==selection.tools.length||selection.tools.some(n=>!names.has(n)))return null;
+   if(!validContext(c)||!resolvePolicy||!UUID.test(consentId)||!HEX.test(codeDigest)||!CH.test(challenge)||!['lease','persistent'].includes(selection.duration)||(selection.duration==='persistent'&&c.bindingMode!=='persistent')||!Array.isArray(selection.tools)||selection.tools.length<1||selection.tools.length>31||new Set(selection.tools).size!==selection.tools.length||selection.tools.some(n=>!names.has(n)))return null;
    // Only the selected capability names are supplied by browser. No extra fields.
    if(Object.keys(selection).some(k=>!['duration','tools'].includes(k)))return null;
    const policies:Policy[]=[];
