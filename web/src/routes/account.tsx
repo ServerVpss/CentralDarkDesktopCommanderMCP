@@ -5,7 +5,7 @@
 import React from "react";
 import { CommanderOverview } from "@/components/commander-overview";
 import type { User } from "@supabase/supabase-js";
-import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Menu, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun, X } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun } from "lucide-react";
 import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -286,6 +286,14 @@ function Administration({ user }: { user: User }) {
 export default function Account() {
   const [section,setSection] = React.useState<Section>(currentSection);
   const [navOpen,setNavOpen] = React.useState(false);
+  const [mobileNav,setMobileNav] = React.useState(()=>typeof window !== "undefined" && window.matchMedia("(max-width:850px)").matches);
+  React.useEffect(()=>{
+    const query=window.matchMedia("(max-width:850px)");
+    const sync=()=>{setMobileNav(query.matches);if(!query.matches)setNavOpen(false);};
+    sync();
+    query.addEventListener("change",sync);
+    return ()=>query.removeEventListener("change",sync);
+  },[]);
   const sidebar = React.useRef<HTMLElement>(null);
   const menuButton = React.useRef<HTMLButtonElement>(null);
   const [appearance,setAppearance] = React.useState<Appearance>(readAppearance);
@@ -351,12 +359,9 @@ export default function Account() {
     if(!navOpen) return;
     const closeOutside=(event:PointerEvent)=>{if(event.target instanceof Node && !sidebar.current?.contains(event.target)) setNavOpen(false);};
     const closeOnEscape=(event:KeyboardEvent)=>{if(event.key==="Escape"){setNavOpen(false);menuButton.current?.focus();}};
-    const media=window.matchMedia("(max-width:850px)");
-    const closeOnDesktop=()=>{if(!media.matches)setNavOpen(false);};
     document.addEventListener("pointerdown",closeOutside);
     document.addEventListener("keydown",closeOnEscape);
-    media.addEventListener("change",closeOnDesktop);
-    return ()=>{document.removeEventListener("pointerdown",closeOutside);document.removeEventListener("keydown",closeOnEscape);media.removeEventListener("change",closeOnDesktop);};
+    return ()=>{document.removeEventListener("pointerdown",closeOutside);document.removeEventListener("keydown",closeOnEscape);};
   },[navOpen]);
   React.useEffect(()=>{try{localStorage.setItem("centraldark.commander.account.appearance",appearance);}catch{}},[appearance]);
   const signOut=async()=>{
@@ -374,10 +379,11 @@ export default function Account() {
   return <div className="cd-account" data-appearance={appearance}>
     <aside className="cd-account-sidebar" ref={sidebar} data-nav-open={navOpen}>
       <a className="cd-account-brand" href="/conta"><CentralDarkEyeFrame/><div><strong>CENTRALDARK</strong><small>Commander MCP</small></div></a>
-      <button type="button" className="cd-account-mobile-menu" ref={menuButton} aria-expanded={navOpen} aria-controls="cd-account-navigation" aria-label={navOpen?"Fechar menu":"Abrir menu"} onClick={()=>setNavOpen(v=>!v)}>{navOpen?<X size={20}/>:<Menu size={20}/>}</button>
-      <nav aria-label="Minha conta" id="cd-account-navigation" className="cd-account-nav">{items.map(({id,label,icon:Icon})=><a key={id} href={"/conta#"+id} onClick={()=>setNavOpen(false)} aria-current={id===section?"page":undefined}><Icon size={18}/><span>{label}</span></a>)}{isAdmin && <a href="/conta#administracao" onClick={()=>setNavOpen(false)} aria-current={section === "administracao" ? "page" : undefined}><ShieldCheck size={18}/><span>Administração</span></a>}</nav>
+      <button type="button" className="cd-account-mobile-menu" ref={menuButton} aria-expanded={navOpen} aria-controls="cd-account-navigation" aria-label={navOpen?"Fechar menu":"Abrir menu"} onClick={()=>setNavOpen(v=>!v)}><span className="cd-account-menu-glyph" aria-hidden="true"><span/><span/><span/></span></button>
+      <nav aria-label="Minha conta" id="cd-account-navigation" className="cd-account-nav" inert={mobileNav && !navOpen}>{items.map(({id,label,icon:Icon})=><a key={id} href={"/conta#"+id} onClick={()=>setNavOpen(false)} aria-current={id===section?"page":undefined}><Icon size={18}/><span>{label}</span></a>)}{isAdmin && <a href="/conta#administracao" onClick={()=>setNavOpen(false)} aria-current={section === "administracao" ? "page" : undefined}><ShieldCheck size={18}/><span>Administração</span></a>}</nav>
       <div className="cd-account-sidebar-bottom"><div className="cd-account-quota"><div><strong>Chamadas de ferramentas</strong><span>—</span></div><div className="cd-account-track"><span/></div><p>Consumo e limite: UNKNOWN (fonte não homologada).</p><a href="/conta#planos" className="cd-account-plan-link">Consultar planos <ArrowUpRight size={15}/></a></div><div className="cd-account-sidebar-profile"><span className="cd-account-avatar">{(user.email||"CD").slice(0,2).toUpperCase()}</span><div><strong title={user.email||"Conta CentralDark"}>{user.email||"Conta CentralDark"}</strong><small><ShieldCheck size={12}/><span className="cd-text-shimmer">Sessão autenticada</span></small></div></div><a className="cd-account-back" href="/"><ArrowLeft size={15}/> Voltar ao site</a></div>
     </aside>
+    <div className="cd-account-drawer-backdrop" aria-hidden="true"/>
     <main className="cd-account-main" id="account-main">
       <div className="cd-account-top"><span>Minha conta <span className="cd-account-sep">/</span> {title}</span><span className="cd-account-session"><ShieldCheck size={15}/> Conta autenticada</span></div>
       <div className="cd-account-content"><header className="cd-account-page-heading"><h1>{title}</h1><p>{description}</p></header>
