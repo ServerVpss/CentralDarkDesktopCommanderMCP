@@ -31,8 +31,8 @@ function ReferenceDetails({state,compact=false}:{state:UsageState;compact?:boole
   </div>;
 }
 export function SidebarUsage({state}:{state:UsageState}){
-  return <div className="cd-account-quota cd-account-usage-summary"><div><strong>Chamadas comparáveis</strong><span>{currentText(state)}</span></div>
-    <p>{quotaText(state)}{state.phase==="refreshing"?" · Atualizando…":""}<br/>Registros Bahia: {state.data?number(state.data.monthly_calls):"—"}</p>
+  return <div className="cd-account-quota cd-account-usage-summary"><div><strong>Chamadas comparáveis · UTC</strong><span>{currentText(state)}</span></div>
+    <p>{quotaText(state)}{state.phase==="refreshing"?" · Atualizando…":""}<br/>Registros locais · Bahia: {state.data?number(state.data.monthly_calls):"—"}</p>
     <ReferenceDetails state={state} compact/>
     <a href="/conta#uso" className="cd-account-plan-link">Ver uso <ArrowUpRight size={15}/></a></div>;
 }
@@ -45,9 +45,10 @@ export function UsageView({state,onRefresh}:{state:UsageState;onRefresh:()=>void
     <div className="cd-account-usage-heading"><span role="status" className="cd-account-muted">{observation(state)}</span>
       <Action className="cd-account-device-refresh" disabled={isBusy(state)} onClick={onRefresh}><RefreshCw size={15} data-refreshing={isBusy(state)} aria-hidden="true"/> {isBusy(state)?"Consultando":"Atualizar"}</Action></div>
     <div className="cd-account-stats">
-      <Card><p>Chamadas comparáveis confirmadas neste mês UTC</p><div className="cd-account-number">{currentText(state)}</div><small>Limite real: {quotaText(state)} · subconjunto confirmado</small>{comparison&&comparison.monthly_unclassified_failed>0&&<p className="cd-account-muted">{number(comparison.monthly_unclassified_failed)} falhas sem classificação, fora da simulação.</p>}</Card>
-      <Card><p>Chamadas remotas registradas neste mês · Bahia</p><div className="cd-account-number">{data?number(data.monthly_calls):"—"}</div><small>{data?number(data.monthly_completed):"—"} concluídas · registros mantidos</small></Card>
+      <Card><p>Chamadas comparáveis · mês UTC</p><div className="cd-account-number">{currentText(state)}</div><small>Limite real: {quotaText(state)} · subconjunto confirmado</small>{comparison&&comparison.monthly_unclassified_failed>0&&<p className="cd-account-muted">{number(comparison.monthly_unclassified_failed)} falhas sem classificação, fora da simulação.</p>}</Card>
+      <Card><p>Registros remotos · mês Bahia</p><div className="cd-account-number">{data?number(data.monthly_calls):"—"}</div><small>{data?number(data.monthly_completed):"—"} concluídas · registros mantidos</small></Card>
     </div>
+    <p className="cd-account-muted">O mês UTC começa às 21h do último dia do mês anterior na Bahia. A comparação conta apenas retornos elegíveis confirmados, excluindo timeouts, falhas sem classificação e ferramentas isentas. Os números têm períodos e critérios diferentes.</p>
     <Card><div className="cd-account-card-heading"><div><h2>Custo estimado</h2><p>Comparação oficial simulada — mês UTC · sem cobrança.</p></div></div><ReferenceDetails state={state}/></Card>
     <Card><div className="cd-account-card-heading"><div><h2>Chamadas comparáveis ao longo do tempo</h2><p>Últimos 6 meses UTC · somente retornos confirmados.</p></div></div>
       <div className="cd-account-chart cd-account-usage-chart" role="group" aria-label={chartText}><div className="cd-account-chart-grid"><span/><span/><span/><span/>
