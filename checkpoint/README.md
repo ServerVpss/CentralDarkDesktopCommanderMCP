@@ -1110,3 +1110,10 @@ curl -fsSL https://mcp.centralldark.com/install.sh | bash
 
 **Retorno do CHEFE após a publicação:** execução real do comando sem argumentos como root alcançou o instalador, mas foi recusada pelo modo padrão --user. A versão v0.3.8-alpha.0 continua imutável; a correção do menu e da seleção de modo para root será candidata v0.3.8-alpha.1, com nova validação, assinatura e publicação. Não repetir instalação no Contabo atual nem substituir o tag ou os arquivos publicados. A homologação de instalação nova continua pendente.
 
+
+<!-- CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+## Decisão CHEFE — instalação ativa única (01/01/2027)
+
+#OBSERVACOES# owner=CentralDark Commander MCP; doc_ref=[contrato do produto](../centraldark/README.md#instalação-ativa-única-e-atualização); escopo=distribuição e integração Agente Remoto/API; data=2027-01-01 UTC (data da decisão). Regra canônica registrada no [Core](https://github.com/ServerVpss/CentralDark/commit/f668366f4ef144cc44e7ed5a917eb6a0fea4a18b). Uma instalação funcional por dispositivo/perfil, atualização da base existente, candidato/rollback temporário, substituição comprovada e faxina autorizada. Não converter identificadores C13.x em instalações permanentes nem confundir número da versão com hash do artefato. A ocorrência de divergência motor C13.5/API C13.8 demonstrou a necessidade de conferir compatibilidade antes de promover o pacote. Este delta documental não modifica runtime, permissão, banco, distribuição nem último PASS; não declara FIXED_POINT da missão. NEXT_CURSOR: aplicar o contrato no owner da atualização vigente, comprovar funcionamento ponta a ponta e concluir limpeza dos alvos autorizados no mesmo checkpoint/RASTRO.
+<!-- /CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+

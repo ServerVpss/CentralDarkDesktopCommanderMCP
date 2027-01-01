@@ -36,6 +36,15 @@ Antes de liberar o motor: adaptar device/start, device/poll, device/revoke, regr
 
 O Supabase Auth da aplicação web permanece no projeto existente. Não há credenciais privadas no código.
 
+
+<!-- CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+## Instalação ativa única e atualização
+
+O CentralDark Commander MCP adota a [regra canônica de instalação ativa única e faxina](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/RULES.md#-lei-oficial-baixar-só-o-necessário-testar-o-que-alterou-limpar-após-recibo) e o [contrato de atualização do Agente Remoto](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/segredo-agente-remoto/docs/RELEASE.md#instalação-ativa-única-e-atualização). Manter uma única instalação funcional por dispositivo e perfil autorizado, com identidade e destino canônicos estáveis; atualizar a base efetivamente em uso em convergência com o motor/API oficial. Os rótulos C13.x, V2/V3 e candidatos de compilação são proveniência técnica, não instalações comerciais concorrentes. As versões publicadas e instaladas são distintas e devem vir de manifestos/metadados verificáveis, com versão, commit e hash do artefato. Reutilizar o instalador, serviço e atualização existentes; preparar candidatos/rollback isolados apenas quando necessários. Antes de substituir, verificar integridade, compatibilidade, chamadas pendentes e autorização; depois comprovar inicialização, pareamento, execução remota autorizada e contraprova. Se falhar, recuperar o último estado funcional. Após validação, inventariar cópias obsoletas, verificar ausência de consumidores, preservar histórico e recuperação necessária e obter aprovação humana registrada dos alvos exatos antes de excluir. Reler e registrar no [checkpoint existente](../checkpoint/README.md). Não apagar fontes, releases, dados, sessões ou recibos; não misturar DEV/PROD autorizados, máquinas ou contas. Nenhuma nova autorização ou mudança automática de runtime decorre desta regra.
+
+Fonte da decisão: [commit canônico](https://github.com/ServerVpss/CentralDark/commit/f668366f4ef144cc44e7ed5a917eb6a0fea4a18b).
+<!-- /CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+
 ## Prova de pareamento
 
 ### Pareamento headless Linux em bancada

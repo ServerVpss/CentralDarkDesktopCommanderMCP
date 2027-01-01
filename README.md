@@ -481,6 +481,11 @@ On first run, complete browser authentication, then connect your AI at **[mcp.de
 
 </details>
 
+
+<!-- CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+**Distribuição CentralDark:** para a atualização do nosso produto e a limpeza de candidatos obsoletos, seguir o [contrato de instalação ativa única](centraldark/README.md#instalação-ativa-única-e-atualização). As instruções upstream abaixo permanecem como referência histórica do Desktop Commander original, não como ordem para instalar o motor de terceiros no CentralDark.
+<!-- /CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
+
 ## Updating & Uninstalling Desktop Commander
 
 ### Automatic Updates (Options 1, 2, 3, 4 & 6)
