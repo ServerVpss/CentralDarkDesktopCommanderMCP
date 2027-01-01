@@ -771,3 +771,49 @@ A escolha de 3x20 px e blur 8 px é um candidato de acabamento, não nova paleta
 
 **#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:53:34Z (hora consultada neste fio); escopo indicador de navegação ativo; efeito comprovado apenas em compilação/testes existentes. Nenhuma troca de versão ativa, arquivamento, exclusão, mudança de configuração, alteração de catálogo, backend, banco ou autorização efetuada neste lote. O teste visual remoto foi bloqueado pelas configurações de segurança da plataforma; não repetir a operação bloqueada por outra rota. Manter continuidade pelos responsáveis e gates vigentes.
 
+---
+
+## RASTRO !MCCC — liberação de duas vagas de publicação (01/01/2027)
+
+Autorização expressa do CHEFE para excluir exatamente as duas versões mais antigas, preservando a atual e a de reversão. Nenhuma alteração no código, limite de retenção, configuração do Caddy, Pages ou demais frentes.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-WEB-RELEASE-RETENTION-20270101-065935
+FINDING_ID: WEB-BUILD-WATCH-RETENTION-8
+DATA_ISO: 2027-01-01T06:59:35.000977+00:00
+AGENTE: ChatGPT
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 587846b1ac63fc0dad61e7e344feedaef5b42b5f
+HEAD_SHA: "88bf06820fad994d8c32106ee40df6a060609e72 (última leitura anterior à limpeza; checkout não alterado)"
+BLOB_SHA: "NAO_APLICAVEL: limpeza de artefatos, não edição de código"
+ARQUIVO: /srv/centraldark/desktop-commander/web/.deploy/releases/
+LINHA: "NAO_APLICAVEL: diretórios de releases"
+DESCOBERTA: "8/8 releases, serviço ativo, limite de retenção atingido."
+HIPOTESE: "Remover duas releases antigas sem referência libera duas vagas preservando runtime e rollback."
+CAUSA: "RELEASE_RETENTION_LIMIT, MAX_RELEASES=8, já medido no publicador."
+BASELINE_T0: "8 releases; current 86c3078808aa82e1d7353c4a50f1f5bb81ea00afac6b674a6d87003959363fa9; previous 3501c345244ccc10059078f2476058459cf00d669d99c3cd6d3fb2f23ba60eae."
+MENOR_DELTA: "Exclusão autorizada dos dois diretórios mais antigos cdb6d539f9488a467742800c30f7624fb46c67699e79cbe8f639695d4d5fd5f3 e 744d271c95f484762131ae512b507eeb87d6b6cdf0f2895e17c477e8e887828b; protegida pelo lock existente; 32 arquivos, 1255681 bytes lógicos removidos."
+TESTE: "Verificação anterior de oito diretórios, digests, ausência de links e referências aos alvos; current e previous intactos; verificação posterior de seis releases."
+RESULTADO_T1: "6/8 releases, duas vagas livres; current e previous preservados, watcher ativo."
+CONTRAPROVA: "Consulta separada PID 34144 confirmou seis releases, mesmos ponteiros, serviço ativo e digest público 86c3078808aa82e1d7353c4a50f1f5bb81ea00afac6b674a6d87003959363fa9. Sem atribuição fictícia a outro agente."
+EVIDENCIA_SHA256: 06b318df610f80ca44354771118adc681ef6dfbae450dd2d5fc5f242e54f6966
+RECIBO: "RDC/SSH PID 1188 (inventário), 38660 (exclusão, SSH_EXIT=0), 34144 (conferência, SSH_EXIT=0)."
+STATUS: "LIMPEZA AUTORIZADA CONCLUIDA / CAPACIDADE LIBERADA"
+DEPENDENCIAS: "Publicador existente; não alterado o limite, configuração, código, arquivos ativos, fallback ou arquivo histórico."
+ULTIMO_PASS: "6/8; runtime público inalterado; current e previous válidos."
+NEXT_CURSOR: "Responsável pela integração retoma somente o delta visual autorizado após o gate visual e a coordenação das frentes. Não presumir nova publicação em consequência da limpeza."
+FIXED_POINT: "SIM para remoção de duas releases e preservação dos ponteiros; PENDENTE para publicação do menu Glass e demais missões."
+```
+
+**Recibo original (JSON canônico, SHA-256 acima):**
+
+```json
+{"after":6,"before":8,"current":"releases/86c3078808aa82e1d7353c4a50f1f5bb81ea00afac6b674a6d87003959363fa9","deleted":[{"bytes":627569,"digest":"cdb6d539f9488a467742800c30f7624fb46c67699e79cbe8f639695d4d5fd5f3","files":16,"mtime_utc":"2027-01-01T04:39:46.096495+00:00"},{"bytes":628112,"digest":"744d271c95f484762131ae512b507eeb87d6b6cdf0f2895e17c477e8e887828b","files":16,"mtime_utc":"2027-01-01T04:51:20.075093+00:00"}],"host":"vmi3790535","previous":"releases/3501c345244ccc10059078f2476058459cf00d669d99c3cd6d3fb2f23ba60eae","status":"PASS","utc":"2027-01-01T06:59:35.000977+00:00"}
+```
+
+**#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:59:35.000977Z; escopo retenção; duas versões removidas conforme ordem explícita. O menu novo ainda não foi publicado.
+
