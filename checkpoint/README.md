@@ -1117,3 +1117,55 @@ curl -fsSL https://mcp.centralldark.com/install.sh | bash
 #OBSERVACOES# owner=CentralDark Commander MCP; doc_ref=[contrato do produto](../centraldark/README.md#instalação-ativa-única-e-atualização); escopo=distribuição e integração Agente Remoto/API; data=2027-01-01 UTC (data da decisão). Regra canônica registrada no [Core](https://github.com/ServerVpss/CentralDark/commit/f668366f4ef144cc44e7ed5a917eb6a0fea4a18b). Uma instalação funcional por dispositivo/perfil, atualização da base existente, candidato/rollback temporário, substituição comprovada e faxina autorizada. Não converter identificadores C13.x em instalações permanentes nem confundir número da versão com hash do artefato. A ocorrência de divergência motor C13.5/API C13.8 demonstrou a necessidade de conferir compatibilidade antes de promover o pacote. Este delta documental não modifica runtime, permissão, banco, distribuição nem último PASS; não declara FIXED_POINT da missão. NEXT_CURSOR: aplicar o contrato no owner da atualização vigente, comprovar funcionamento ponta a ponta e concluir limpeza dos alvos autorizados no mesmo checkpoint/RASTRO.
 <!-- /CD-SINGLE-ACTIVE-INSTALLATION-20270101 -->
 
+
+---
+## RASTRO !MCCC — Linux alpha.1: menu root, uma instalação ativa e publicação atômica (01/01/2027)
+
+O comando único mantém a mesma URL. A versão anterior está preservada apenas para reversão limitada enquanto falta a confirmação do CHEFE no menu real. O release assinado anterior permanece imutável no GitHub.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-LINUX-ROOT-MENU-ALPHA1-PUBLIC-20270101
+FINDING_ID: LINUX-ROOT-SELECTOR-SINGLE-ACTIVE-INSTALL
+DATA_ISO: "2027-01-01T08:44:58Z"
+AGENTE: Jarvis / integração e QA independente
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: bb37ac012a65a337c8c1a47ae2fc3088d1c36de0
+HEAD_SHA: bb37ac012a65a337c8c1a47ae2fc3088d1c36de0
+BLOB_SHA: 38c032a5372174f69f24c68181a7056416bc57e6
+ARQUIVO: "scripts/remote/install-centraldark-linux.sh; centraldark/test/linux-installer.test.mjs; package.json; package-lock.json; server.json; src/version.ts"
+LINHA: "Menu de escolha nativo, proteção de agente concorrente, versão alinhada; build e assinatura pelo builder original."
+DESCOBERTA: "O CHEFE executou como root sem argumentos; alpha.0 alcançou o instalador, mas recusou o modo padrão --user."
+HIPOTESE: "Apresentar o menu de escolha mediante terminal real, não presumir root e preservar a instalação já vinculada; publicar nova versão sem alterar o release anterior."
+CAUSA: "O modo inicial alpha.0 exigia seleção de usuário incompatível com a entrada sem argumentos como root."
+BASELINE_T0: "v0.3.8-alpha.0 ativo no ponteiro estático, SHA256 f39c2773f2919489711566680dc030ccd00e6c96ca6e2be4a152f53ebfda451b. Contabo 3/3 provas anteriores, agente existente funcional; RDC VPS OFFLINE intencional. Regras de uma instalação ativa no Core b577d62."
+MENOR_DELTA: "Commit bb37ac01 seis arquivos: menu de escolha root explícito, preservar vínculo e recusar mutações que gerem duplicidade entre usuários, alinhar versão 0.3.8-alpha.1. Build isolado do commit exato com npm ci offline, mesma chave de distribuição e pin Linux. Publicar release imutável e substituir somente o symlink current de alpha.0 para alpha.1, no owner estático existente."
+TESTE: "Node22 127 PASS e 1 skip de plataforma anterior; QA independente PASS. Build real Node24.23 com lockfile PASS; 14/14 testes do instalador, incluindo root sem TTY/cancelamento sem download, outro usuário ativo preservado, status/check sem mutação, usuário selecionado e escolha root explícita em fixture. Builder Verified OK, bash -n, arquivo assinado e checksum exatos, pacote sem caminho inseguro."
+RESULTADO_T1: "v0.3.8-alpha.1 pré-release publicado, tag exato bb37ac01, quatro ativos públicos verificados anonimamente. URL /install.sh SHA256 523c70f23eca7b39ec6e67f380fadab06a09abc602b0ee9d27912e1d254fb940, 36216 bytes. Mesmo pin Linux cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3 e mesma chave pública DER SHA256 1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f, sem rotacionar ou exportar a chave privada."
+CONTRAPROVA: "GET público byte-exato, HEAD200 tipo text/x-shellscript; charset=utf-8/no-store, POST418, Admin302, API200, Commander1/1, RDC OFFLINE. Caddy e Traefik sem mudança de arquivo ou reload; alpha.0 anterior preservado com hash original no mesmo owner de distribuição. Nenhuma instalação real efetuada por esta publicação, nenhum novo grant, processo ou serviço root autorizado automaticamente."
+EVIDENCIA_SHA256: 182710990183b145936e1ba6910f6bcef8644549e28a084ac72f2e0b6381b062
+RECIBO: "JSON abaixo; fonte bb37ac01, test blob ce2bf9262fa9198e6592a66c795247013a9e388a, instalação alpha.1 assinada e 4/4 downloads anônimos. Regra global [Core b577d62] aplicada ao ponteiro de distribuição."
+STATUS: "ALPHA.1 PUBLICADO E VERIFICADO / ACEITE HUMANO DO MENU REAL PENDENTE"
+DEPENDENCIAS: "Mesma origem Caddy/Traefik, mesma chave de distribuição e pin, backend e instalação Contabo existentes preservados. Pages permanece fallback do site, não do instalador."
+ULTIMO_PASS: "14/14 fixture, 4/4 ativos públicos, hash da URL alpha.1, serviços existentes saudáveis e RDC OFFLINE."
+NEXT_CURSOR: "Aguardar o CHEFE testar o comando e confirmar o menu. Preservar somente rollback local alpha.0 enquanto necessário; após prova, fazer limpeza dirigida autorizada do artefato inativo, sem apagar versão GitHub imutável, instalação funcional atual ou arquivos alheios. Não instalar automaticamente no host Contabo, não conceder root ou repetir as 3 provas sem mudança."
+FIXED_POINT: "SIM para build, assinatura e publicação atômica; PENDENTE para aceite do menu real e limpeza local do rollback após prova."
+```
+
+**Comando entregue ao CHEFE:** `curl -fsSL https://mcp.centralldark.com/install.sh | bash`
+
+**Provas:** [fonte](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/bb37ac012a65a337c8c1a47ae2fc3088d1c36de0), [release alpha.1](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.1), [release alpha.0 preservado](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.0), [instalador público](https://mcp.centralldark.com/install.sh), [regra atômica no Core](https://github.com/ServerVpss/CentralDark/commit/b577d62d7d0a1ff2eaf61fabf11cc0b991f4954d).
+
+Distribuição `web/.deploy/installers/current` → `v0.3.8-alpha.1` por troca atômica no mesmo filesystem. Reversão limitada: retornar o symlink current ao diretório alpha.0 comprovado, somente se necessário, preservando os tags GitHub e sem reiniciar o motor. Manter o operador atual; não usar o diretório de rollback como segunda instalação.
+
+**Recibo canônico SHA256**:
+
+```json
+{"source":"bb37ac012a65a337c8c1a47ae2fc3088d1c36de0","installerBlob":"38c032a5372174f69f24c68181a7056416bc57e6","installerSourceSha256":"284831b260a80b83adc2359faaa3a08eb06a6f4aa7ed85f5cdb6d5f692570ed8","testBlob":"ce2bf9262fa9198e6592a66c795247013a9e388a","testSha256":"7526555b577fc3aff060ef12354eac6eac0c82889ec892e352a73b39c419d490","tag":"v0.3.8-alpha.1","node22Passed":127,"platformSkip":1,"installerFixture":14,"publicKeyDerSha256":"1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f","motorPin":"cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3","bundle":"aa3c256e67b799620e9c9dbc5e5f3a82b972c938ab2852a9e5cbc219683fced9","checksum":"5da97af7b6151a55c593d6bfd7271771512261c90c00156648319ad967009d43","signature":"acf7bb33e2b4b1f69f32ca8e2112ef81243e6146b5723792e33ea2d36f4b08b2","installer":"523c70f23eca7b39ec6e67f380fadab06a09abc602b0ee9d27912e1d254fb940","installerBytes":36216,"anonAssets":"4/4","prev":"v0.3.8-alpha.0","prevSha256":"f39c2773f2919489711566680dc030ccd00e6c96ca6e2be4a152f53ebfda451b","publicGetHead":200,"publicPost":418,"admin":302,"api":200,"service":"1/1","rdcVps":"intentional_offline","hostInstall":false,"userMenuAcceptance":"pending","routeReload":false,"law":"b577d62d7d0a1ff2eaf61fabf11cc0b991f4954d"}
+```
+
+**#OBSERVACOES#:** este commit documental não altera site, runtime, segurança ou estado de instalações.
+
