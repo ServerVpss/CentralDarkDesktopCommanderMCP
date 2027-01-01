@@ -1280,3 +1280,56 @@ FIXED_POINT: "PENDENTE. Nenhuma prova de root Contabo, escrita/edição MCP real
 
 **Frente de erros e recibos (separada):** Reality Judge confirmou candidato V2 isolado PG17.6 para distinguir somente falhas local_policy_rejected e os_permission_denied, SQL SHA256 187bd3185bcff0a3db0e1692a0d9df3212b47217be5a0258add710917be2be83, sem novas tabelas ou concessões. Esta frente permanece separada até contrato nativo/backend de versão compatível e autorização de alteração no banco. Não está integrada, publicada nem aplicada em produção.
 
+
+## RASTRO — 2027-01-01 — Alpha.3: publicação e instalação Linux root
+
+```yaml
+MISSION_ID: CD-COMMANDER-NATIVE-PERMISSIONS-20270101
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: alpha3-publicacao-root-v2
+FINDING_ID: native-policy-five-and-os-outcomes
+DATA_ISO: 2027-01-01T09:49:41Z
+AGENTE: Jarvis / integração / Reality Judge
+OWNER: CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 259a38985e14d4a894815862650ad6ec8fdf621a
+HEAD_SHA: 259a38985e14d4a894815862650ad6ec8fdf621a
+BLOB_SHA: 41957cd4794e084268af5b95b0dede51857baf0f
+ARQUIVO: checkpoint/README.md
+LINHA: append after previous native permission progress
+DESCOBERTA: Linux podia executar com identidade real, mas o perfil anterior anunciava apenas três ferramentas.
+HIPOTESE: contrato compatível permite cinco ferramentas sem ampliar autorização automática.
+CAUSA: perfil fixo de três ferramentas, executor restrito e ausência de classificação nativa de falhas.
+BASELINE_T0: alpha.2; Contabo Ubuntu UID1000, três permissões; Casa 24 permissões.
+MENOR_DELTA: 32 arquivos, instalação existente, identidade real, contrato V2 opcional e catálogo compatível.
+TESTE: Node22.23.5; 145 testes aprovados e dois pulados, 63/63 web; duas matrizes reais de bancada root e usuário comum 5/5 cada.
+RESULTADO_T1: MAIN, pacote assinado, UI, serviço backend e SQL comprovados; nova instalação root ativa.
+CONTRAPROVA: Gate V1/V2, 24 permissões Casa e três antigas Contabo preservadas; nenhuma nova permissão automática.
+EVIDENCIA_SHA256: f0b0fdea69cd80857565b5afd55253c3dd9fd411448b451db70fc2778cd89743
+RECIBO: release v0.3.8-alpha.3, CI 3/3, executor root, ligação oficial nova, autorização local pendente no instante deste registro.
+STATUS: PENDENTE_PROVA_MCP_REAL
+DEPENDENCIAS: consentimento do proprietário para as cinco ferramentas e chamadas reais na conexão Contabo selecionada.
+ULTIMO_PASS: pacote instalado e execução nativa root comprovada; catálogo anuncia cinco ferramentas.
+NEXT_CURSOR: confirmar autorização local e testar via MCP Contabo, sem fallback; comparar resultado, preservar Casa e resolver vínculo antigo apenas após aceite.
+FIXED_POINT: false
+```
+
+### 01–06 — publicação e estado verificado
+
+- Fonte [MAIN exata](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/259a38985e14d4a894815862650ad6ec8fdf621a), árvore 18291973b8ede3edf168897ef387c7730ea54d0a. Manifesto final SHA256 f0b0fdea69cd80857565b5afd55253c3dd9fd411448b451db70fc2778cd89743; lote de 32 arquivos SHA256 0a7dad03491e739589e32ec4cd3b6b91227867855f98d0a2b861c0eeb9261bb3. 851 objetos conferidos antes da assinatura. Gate Node22: 145 aprovados, dois pulados (matriz executada separadamente e plataforma Windows), duas suítes JS focais, 63/63 web, TypeScript e Vite 1648 módulos. Matriz Linux real isolada root UID/GID0 e comum UID/GID1000 com NoNewPrivileges=1: 5/5 cada; leitura, criação, edição, comando id -u, autorização local, repetição recusada e falha de permissão real isolada. Windows mantém catálogo e pins anteriores.
+- CI oficial 3/3 verde: [Codespell](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53119831261), [pacote remoto](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53119831447), [pareamento web](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53119831335). O fluxo estável de publicação externo não é utilizado para este pacote preliminar.
+- [Release assinada v0.3.8-alpha.3](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.3) sem substituir tag anterior. SHA256 pacote 9aa952dfba96882aa57d6f296081d696cb51c23b0673161dd24502f98c00544c, checksum 3a12403698a9a2413e026925f1a32088ddef17e1863c4078e53e3a1434790fb5, assinatura afe36d30c26d770042760cc8174bf63d098d4c46bc8464c56ef6d5bc6404bc13, instalador 014709508aa47af38373f5cc46dcb7579320b6745574ccb09929cf6a90c49868. Chave pública de distribuição DER SHA256 1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f; assinatura verificada e quatro arquivos baixados anonimamente com hashes iguais. Nenhuma chave privada copiada ou publicada.
+- Instalador público https://mcp.centralldark.com/install.sh GET/HEAD hash igual, text/x-shellscript, no-store; POST 418. Link current em /srv/centraldark/desktop-commander/web/.deploy/installers aponta para v0.3.8-alpha.3 por troca atômica; alpha.2 preservado como reversão limitada. Caddy e Traefik não reiniciados. Histórico Git e releases anteriores preservados.
+- Backend centraldark_commandermcp 1/1, imagem sha256:8cd980ed10efd2916ec790e4a3e56c529775720e941af729182a5b451bb90ca0, mesma configuração de origem, rota, segredo referenciado (sem ler valor) e pin Linux cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3. Pin Windows 90c10d20bcd14f98ca6bd7c934773b890f0e4e335bbe6d81bc72bd404475953e. Primeiro deploy V2 desativado, drenagem comprovada; API e descoberta públicas 200, rotas privadas sem sessão 401. Fonte e nove arquivos compilados conferidos. Após todos os produtores compatíveis, UI e SQL, V2 ativado exclusivamente no mesmo serviço, sem alteração das outras variáveis. Contraprova da configuração anterior SHA256 40b1f2a5ac2ee2c1815704bbe056f668961289fd57d00d346ed4cd8985b8deaf (normalização da ordem de ambiente), serviço 1/1.
+- Migração supabase/migrations/20270101065913_commander_native_receipt_v2.sql SHA256 187bd3185bcff0a3db0e1692a0d9df3212b47217be5a0258add710917be2be83 aplicada uma vez pelo Reality Judge, transação aprovada e confirmada, sem novas tabelas/permissões nem mudanças nas linhas antigas. PG17.6 isolado nove provas independentes. Validação V1 e V2 falhas locais/sistema aprovados, recibos antigos intactos. Casa 24 MD5 1bbb27e14dce40520277c99fb37c71f2; Contabo antigo três MD5 f0a0d4f9709816275427b31d0cb577ae; 31 políticas MD5 71b1890d8eed9b5f05c4c14f5f0b40fd. Fila vazia no corte, 177 chamadas existentes, 163 reservas existentes, três autorizações de conjunto existentes; nenhuma operação duplicada.
+- UI publicada pelo observador existente no domínio oficial; versão e62f99dfc4ab146614136fd49340d2a32118011a79d8e9e745192822b54955ce, marcador SHA256 c7932616d74bc56b65f37b25dd77ae4570b9addc12ed4be4668ff12afe26b08d, JS SHA256 b9fb6f6a6c8a339e965e72fd01ecfc1dbad5b814dfe63df2754bb6ba5d1885cd, CSS SHA256 1ae26d18dd2380a9c53f47164fbc5083116c3244eda1afa14eb8e017dc507d11 igual à versão anterior. Rótulos de falha nativa sem marcar sucesso falso. Versão anterior bb05e038 em reversão; uma versão não referenciada arquivada no mesmo volume sem exclusão. Pages alternativo ainda contém versão anterior, primário correto, não declarar equivalência.
+
+### Instalação root e autorização do proprietário
+
+- CHEFE escolheu explicitamente root e publicação/aplicação. Processo antigo Ubuntu encerrado pelo PID exato após fila vazia. Perfil antigo e estado preservados sem copiar credenciais. Nenhuma segunda instância ativa. RDC permanece desligado. Runtime oficial Node22.23.5 previamente verificado, protegido em /opt/centraldark/node, SHA256 binário 2f822d544601dfff107f57d945b649d15c5bf6302595735a6bd9cdc7ee9669bd. Sem download de executor novo.
+- Instalador assinado instalado com modo root, pacote /opt/centraldark/desktop-commander/0.3.8-alpha.3. Unidade centraldark-device-agent.service ativa e habilitada; processo 2843859 pai PID1 e motor 2843985 filho, UID/GID0 reais, NoNewPrivileges=1, executável /opt/centraldark/node/bin/node. Proteções nativas preservadas, estado root com modo0600. Confirmação oficial do proprietário concluída na mesma tentativa, novo dispositivo persistente online, canal nativo verificado e perfil linux-native-v2, cinco ferramentas anunciadas: edit_block, list_processes, read_file, start_process, write_file. Zero permissões automáticas no novo vínculo antes do consentimento. Casa24 e três permissões antigas inalteradas na contraprova; identidade antiga sem conexão ativa.
+- Reconexão oficial ChatGPT da conta Contabo aberta com dispositivo vmi3790535 novo selecionado. Cinco ferramentas selecionadas pelo fluxo oficial. Pedido real de autorização local registrado, ainda pendente de confirmação pelo proprietário no instante desta redação. Nenhum código, credencial, detalhe de sessão ou endereço privado de retorno foi registrado aqui. Não repetir ou substituir a confirmação exigida. O ChatGPT deve confirmar identidade e execução com a conexão Contabo, nunca Primary ou SSH como substituto de prova.
+- **PENDENTE:** chamadas reais de criação/edição/leitura/comando no novo vínculo root, recibos correspondentes, aceite e remoção eventual da instalação antiga apenas após prova e autorização específica. Provas de bancada não são prova de efeito MCP de produção. Nada removido por consequência desta atualização documental.
+
+**Atualização 09:50:25 UTC:** o CHEFE confirmou no terminal a autorização local registrada, válida por 60 segundos e um único uso. Consumo pelo fluxo oficial, cinco permissões efetivas e chamadas MCP ainda aguardam contraprova neste ponto; nenhuma confirmação automatizada.
