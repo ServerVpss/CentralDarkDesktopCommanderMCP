@@ -124,6 +124,8 @@ jobs:
   # writes to origin. The .mcpb and the bumped version files cross to the
   # publishing jobs as an artifact — separate runners share no filesystem.
   prepare:
+    # Upstream registry publication must never consume CentralDark signed production tags.
+    if: github.repository == 'wonderwhy-er/DesktopCommanderMCP'
     runs-on: ubuntu-24.04
     outputs:
       mode: ${{ steps.mode.outputs.mode }}

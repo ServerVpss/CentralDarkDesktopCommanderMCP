@@ -55,6 +55,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: node --test centraldark/test/*.test.mjs
+      - run: node --test test/test-release-alpha-promotion.js
       - run: node centraldark/cli.mjs remote --help
       - name: Verify Linux installer and signed package
         shell: bash

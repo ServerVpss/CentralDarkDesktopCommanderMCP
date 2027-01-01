@@ -1,5 +1,7 @@
 # Release Guide for Desktop Commander MCP
 
+> **CentralDark:** este guia abaixo pertence à publicação upstream, não à distribuição própria. Para o produto CentralDark, use `npm run bump` para avançar o último número (0.3.8-alpha.4 → 0.3.9 → 0.3.10), o empacotador assinado existente `scripts/remote/build-centraldark-linux-release.sh` e a publicação oficial do próprio repositório, sem marcar a nova versão como pré-lançamento. Não use os publicadores npm/Registry upstream para lançar o produto próprio. Consulte o [checkpoint único](checkpoint/README.md) e o [README CentralDark](centraldark/README.md#produção-incremental-em-tempo-real). Os artefatos históricos não são renomeados.
+
 [Alpha releases](#alpha-releases) use [release-alpha.yml](.github/workflows/release-alpha.yml)
 to publish only to npm. Stable releases use [release.yml](.github/workflows/release.yml)
 to reach four places.

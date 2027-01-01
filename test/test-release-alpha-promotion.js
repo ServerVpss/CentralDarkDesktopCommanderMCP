@@ -7,27 +7,32 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import releaseVersion from '../scripts/release-version.cjs';
 
-const { nextStableVersion } = releaseVersion;
+const { nextStableVersion, nextAlphaVersion } = releaseVersion;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const json = (filename) => JSON.parse(readFileSync(filename, 'utf8'));
 
-test('stable bumps promote prerelease patch versions, without skipping stable increments', () => {
+test('production patch bumps always increment the last number, including historical versions', () => {
     const cases = [
-        ['0.3.2-alpha.3', 'patch', '0.3.2'],
-        ['0.3.2-beta.1', 'patch', '0.3.2'],
-        ['0.3.2-rc.4', 'patch', '0.3.2'],
+        ['0.3.2-alpha.3', 'patch', '0.3.3'],
+        ['0.3.2-beta.1', 'patch', '0.3.3'],
+        ['0.3.2-rc.4', 'patch', '0.3.3'],
         ['0.3.2-alpha.3', 'minor', '0.4.0'],
         ['0.3.2-alpha.3', 'major', '1.0.0'],
         ['0.3.1', 'patch', '0.3.2'],
         ['0.3.2', 'patch', '0.3.3'],
         ['0.3.2', 'minor', '0.4.0'],
         ['0.3.2', 'major', '1.0.0'],
+        ['0.3.8-alpha.4', 'patch', '0.3.9'],
+        ['0.3.9', 'patch', '0.3.10'],
+        ['0.3.10', 'patch', '0.3.11'],
     ];
     for (const [current, type, expected] of cases) {
         assert.equal(nextStableVersion(current, type), expected, `${current} + ${type}`);
     }
     assert.throws(() => nextStableVersion('0.3.2-alpha.3', 'unknown'), /Unknown release bump/);
     assert.throws(() => nextStableVersion('0.3.bad'), /Invalid release version/);
+    assert.throws(() => nextAlphaVersion('0.3.8-alpha.4'), /numeric versions only/);
+    assert.throws(() => nextAlphaVersion('0.3.9'), /numeric versions only/);
 });
 
 function fixture(current) {
@@ -63,7 +68,7 @@ function sync(tmp, ...args) {
     });
 }
 
-function checkStableRelease(t, branch, version) {
+function checkStableRelease(t, branch, version, expected = '0.3.7') {
     const tmp = fixture(version);
     t.after(() => rmSync(tmp, { recursive: true, force: true }));
     const options = {
@@ -95,7 +100,7 @@ function checkStableRelease(t, branch, version) {
     assert.match(preview, /Would run: npm run build/);
     assert.doesNotMatch(preview, /Would run: npm test/);
     assert.match(preview, /Run npm test on GitHub/);
-    assert.ok(preview.includes(`Would push ${branch} and v0.3.7 to origin`));
+    assert.ok(preview.includes(`Would push ${branch} and v${expected} to origin`));
 
     const dispatch = release('--skip-tests', '--dry-run');
     assert.ok(dispatch.includes(`gh workflow run release.yml --ref ${branch} -f bump=patch -f skip_tests=true`));
@@ -106,15 +111,15 @@ function checkStableRelease(t, branch, version) {
     assert.match(output, /Local build completed/);
     assert.match(output, /\/actions\/workflows\/release\.yml/);
     const head = git('rev-parse', 'HEAD');
-    for (const ref of [`refs/heads/${branch}`, 'refs/tags/v0.3.7']) {
+    for (const ref of [`refs/heads/${branch}`, `refs/tags/v${expected}`]) {
         assert.equal(git('ls-remote', 'origin', ref), `${head}\t${ref}`);
     }
 }
 
 test('stable CLI releases a patch from main', t => checkStableRelease(t, 'main', '0.3.6'));
-test('stable CLI promotes an alpha from production', t => checkStableRelease(t, 'production', '0.3.7-alpha.4'));
+test('stable CLI increments a historical version from production', t => checkStableRelease(t, 'production', '0.3.7-alpha.4', '0.3.8'));
 
-test('alpha patch promotion synchronizes npm, server, lockfile, TS and MCPB manifest', () => {
+test('production patch increment synchronizes npm, server, lockfile, TS and MCPB manifest', () => {
     const tmp = fixture('0.3.2-alpha.3');
     try {
         sync(tmp, '--bump');
@@ -122,19 +127,31 @@ test('alpha patch promotion synchronizes npm, server, lockfile, TS and MCPB mani
         const srv = json(path.join(tmp, 'server.json'));
         const lock = json(path.join(tmp, 'package-lock.json'));
         const manifest = json(path.join(tmp, 'manifest.json'));
-        assert.equal(pkg.version, '0.3.2');
-        assert.equal(srv.version, '0.3.2');
-        assert.equal(srv.packages[0].version, '0.3.2');
+        assert.equal(pkg.version, '0.3.3');
+        assert.equal(srv.version, '0.3.3');
+        assert.equal(srv.packages[0].version, '0.3.3');
         assert.equal(srv.packages[1].version, '5.0.0');
-        assert.equal(lock.version, '0.3.2');
-        assert.equal(lock.packages[''].version, '0.3.2');
+        assert.equal(lock.version, '0.3.3');
+        assert.equal(lock.packages[''].version, '0.3.3');
         assert.equal(lock.packages['node_modules/example'].version, '7.8.9');
         assert.equal(readFileSync(path.join(tmp, 'src/version.ts'), 'utf8'),
-            "export const VERSION = '0.3.2';\n");
+            "export const VERSION = '0.3.3';\n");
         const expectedManifest = json(path.join(tmp, 'manifest.template.json'));
-        expectedManifest.version = '0.3.2';
+        expectedManifest.version = '0.3.3';
         delete expectedManifest.$schema;
         assert.deepEqual(manifest, expectedManifest);
+    } finally {
+        rmSync(tmp, { recursive: true, force: true });
+    }
+});
+
+test('legacy alpha request rejects without changing version files', () => {
+    const tmp = fixture('0.3.8-alpha.4');
+    try {
+        const files = ['package.json', 'package-lock.json', 'server.json', 'manifest.json'];
+        const before = files.map(file => readFileSync(path.join(tmp, file), 'utf8'));
+        assert.throws(() => sync(tmp, '--bump', '--alpha'), /numeric versions only/);
+        assert.deepEqual(files.map(file => readFileSync(path.join(tmp, file), 'utf8')), before);
     } finally {
         rmSync(tmp, { recursive: true, force: true });
     }
