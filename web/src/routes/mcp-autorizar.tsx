@@ -12,11 +12,11 @@
  */
 import { rememberPairing, pairingCodeFromFragment, isLoopbackOAuthCallback, validatedOAuthCallback, oauthCompletionReceipt, oauthClientPresentation, reserveOAuthReturnWindow, closeOAuthReturnWindow, canDeliverOAuthInBackground, deliverOAuthInBackground, oauthNativeLaunchUrl, deliverOAuthFallbackInCurrentTab } from "@/lib/return-to";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { oauthConsentView } from "@/lib/oauth-consent-view";
+import { oauthConsentView, authorizationEnded, consentErrorMessage } from "@/lib/oauth-consent-view";
 import { supabase } from "@/integrations/supabase/client";
 import { Check, KeyRound, LockKeyhole, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
+import { AuthBrand } from "@/components/auth-brand";
 
 
 
@@ -52,6 +52,7 @@ export default function AutorizarMcp() {
   const backgroundAttempt = useRef<{url:string; startedAt:number; pending:boolean} | null>(null);
   const backgroundAbort = useRef<AbortController | null>(null);
   const launchAttempt = useRef(false);
+  const nativeRedirectSent = useRef<string|null>(null);
   const callbackDeliveryPending = useRef(false);
   useEffect(() => () => backgroundAbort.current?.abort(), []);
 
@@ -167,13 +168,16 @@ export default function AutorizarMcp() {
     supabase.auth.oauth.getAuthorizationDetails(authorizationId).then(({ data, error }) => {
       if (!ativo) return;
       if (error || !data) {
-        alterarErroEnvio(error?.message || "Não foi possível carregar os detalhes da autorização OAuth.");
+        alterarErroEnvio(consentErrorMessage(error,"Não foi possível carregar os detalhes da autorização. Verifique sua sessão e inicie uma nova conexão se necessário."));
         return;
       }
       alterarOAuthDetails(data);
-      if (data.redirect_url) window.location.assign(data.redirect_url);
+      if (data.redirect_url && nativeRedirectSent.current!==authorizationId) {
+        nativeRedirectSent.current=authorizationId;
+        window.location.assign(data.redirect_url);
+      }
     }).catch(error => {
-      if (ativo) alterarErroEnvio(error instanceof Error ? error.message : "Não foi possível carregar a autorização OAuth.");
+      if (ativo) alterarErroEnvio(consentErrorMessage(error,"Não foi possível carregar a autorização. Confira sua conexão."));
     });
     return () => { ativo = false; };
   }, [params]);
@@ -187,9 +191,9 @@ export default function AutorizarMcp() {
   const apresentacao = oauthClientPresentation(params || new URLSearchParams());
   const nome = dispositivo
     ? (resolvedClientId === CLIENTE_BRIDGE ? "CentralDark Remote Bridge" : "CentralDark · Vibe Coding")
-    : oauthDetails?.client.name || apresentacao.name;
+    : oauthDetails?.client.name || (apresentacao.kind === "unknown" ? "Cliente MCP" : apresentacao.name);
   const sucesso = (confirmado && dispositivo) || estadoOAuth === "authenticated";
-  const falha = params?.get("error") || "";
+  const falha = params?.get("error") ? "O cliente não concluiu a solicitação. Inicie uma nova conexão." : "";
   const scopes = (oauthDetails?.scope || params?.get("scope") || "mcp").split(/\s+/).filter(Boolean);
   const pedidoCompleto = dispositivo
     ? Boolean(params?.get("pair_id") && params?.get("pair_nonce"))
@@ -197,7 +201,7 @@ export default function AutorizarMcp() {
     : Boolean(resolvedClientId && params?.get("redirect_uri") && params?.get("response_type") === "code"
       && params?.get("code_challenge") && params?.get("code_challenge_method") === "S256");
   const autorizado = pedidoCompleto && (!dispositivo || /^[A-F0-9]{4}-[A-F0-9]{4}$/.test(pairCode.trim()));
-  const titulo = oauthConsent ? "Parear conta" : dispositivo ? "Confirmar pareamento" : "Autorizar acesso MCP";
+  const titulo = dispositivo ? "Confirmar pareamento" : nome === "ChatGPT" ? "Conectar ao ChatGPT" : oauthConsent ? "Parear conta" : "Autorizar acesso MCP";
 
   async function enviarConsentimento(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -224,7 +228,10 @@ export default function AutorizarMcp() {
     try {
       if (oauthConsent) {
         const { data, error } = await supabase.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
-        if (error || !data?.redirect_url) throw new Error(error?.message || "Não foi possível aprovar a autorização OAuth.");
+        if (error || !data?.redirect_url) {
+          if (authorizationEnded(error)) alterarOAuthDetails(null);
+          throw new Error(consentErrorMessage(error,"Não foi possível aprovar a autorização. Confira sua sessão."));
+        }
         alterarConfirmado(true);
         window.location.assign(data.redirect_url);
         return;
@@ -255,7 +262,7 @@ export default function AutorizarMcp() {
       });
       const result = await response.json();
       if (!response.ok || result.ok !== true) {
-        throw new Error(result.error_description || result.error || "Não foi possível autorizar esta solicitação.");
+        throw new Error("Não foi possível autorizar esta solicitação. Confira sua sessão e o aplicativo que iniciou a conexão.");
       }
       if (dispositivo) {
         alterarConfirmado(true);
@@ -304,23 +311,10 @@ export default function AutorizarMcp() {
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-background px-3 py-5 text-foreground sm:px-5"
-      style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100dvh", width: "100%", padding: "20px 12px", boxSizing: "border-box" }}>
-      <section className="w-full max-w-[480px] overflow-hidden rounded-2xl border border-border bg-card shadow-deep"
-        style={{ width: "100%", maxWidth: "480px", marginInline: "auto", boxSizing: "border-box" }}
-        aria-label="Autorizacao CentralDark">
-        <div className="h-0.5 bg-gradient-to-r from-gold/20 via-gold to-gold/20" aria-hidden="true" />
-        <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6">
-          <header className="flex items-center gap-3">
-            <CentralDarkEyeFrame />
-            <div>
-              <strong className="block text-[16px] font-semibold leading-tight tracking-tight">CentralDark</strong>
-              <small className="block font-mono text-[9px] tracking-widest text-muted-foreground">CENTRALDARK · OS</small>
-            </div>
-            <span className="ml-auto flex items-center gap-1 rounded-full border border-gold/30 px-2 py-1 font-mono text-[9px] font-medium tracking-wide text-gold">
-              <LockKeyhole aria-hidden="true" className="size-3" /> {dispositivo ? "PAREAMENTO" : "OAUTH · PKCE"}
-            </span>
-          </header>
+    <main className="cd-auth-shell">
+      <section className="cd-auth-card" aria-label="Autorização CentralDark">
+        <AuthBrand/>
+        <div className="space-y-4">
 
           {sucesso ? (
             <div role="status" className="space-y-3 py-3 text-center">
@@ -395,7 +389,7 @@ export default function AutorizarMcp() {
               Inicie a conexão pelo cliente MCP ou pelo aplicativo CentralDark para receber uma solicitação válida.
             </p>
           ) : consentView === "loading" || consentView === "error" ? (
-            <p role={consentView === "error" ? "alert" : "status"} className="py-4 text-sm text-muted-foreground">
+            <p role={consentView === "error" ? "alert" : "status"} className={"py-4 text-sm "+(consentView==="error"?"text-destructive":"text-muted-foreground")}>
               {consentView === "error" ? erroEnvio : "Verificando a conta e a solicitação de vínculo..."}
             </p>
           ) : (
@@ -425,7 +419,7 @@ export default function AutorizarMcp() {
               <div className="overflow-hidden rounded-lg border border-border bg-background/50">
                 <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
                   <strong className="text-xs">Permissões solicitadas</strong>
-                  <span className="truncate font-mono text-[10px] text-gold">{scopes.join(" ")}</span>
+                  <span className="text-[10px] text-gold">Acesso solicitado</span>
                 </div>
                 <div className="space-y-0 px-3">
                   <div className="flex items-center gap-2 border-b border-border py-2.5">
@@ -441,6 +435,11 @@ export default function AutorizarMcp() {
                     <Check className="size-4 shrink-0 text-gold" aria-hidden="true" />
                   </div>
                 </div>
+                <details className="cd-auth-scope">
+                  <summary>Ver escopos solicitados</summary>
+                  {[...new Set(scopes)].filter(scope=>/^(?:mcp(?:\.read|\.tools)?|openid|profile|email|admin|offline_access)$/.test(scope)).map(scope=><p key={scope}><code translate="no">{scope}</code></p>)}
+                  {scopes.some(scope=>!/^(?:mcp(?:\.read|\.tools)?|openid|profile|email|admin|offline_access)$/.test(scope))&&<p>Há escopos adicionais. Confira a solicitação no aplicativo.</p>}
+                </details>
               </div>
 
               {(erroEnvio || falha) && (
@@ -457,7 +456,7 @@ export default function AutorizarMcp() {
                 {dispositivo && (
                   <label className="block text-xs">
                     Confira o código apresentado no terminal antes de confirmar
-                    <input type="text" name="pair_code" autoComplete="off" required
+                    <input type="text" name="pair_code" autoComplete="off" spellCheck={false} required
                       maxLength={9} pattern="[A-F0-9]{4}-[A-F0-9]{4}"
                       value={pairCode} onChange={e => alterarPairCode(e.target.value.toUpperCase())}
                       className="mt-2 block h-10 w-full rounded-md border border-input bg-background px-3 font-mono text-sm uppercase tracking-widest"
@@ -476,12 +475,12 @@ export default function AutorizarMcp() {
                     Se iniciou pelo Codex Desktop, marque para abrir o aplicativo automaticamente após autenticar. Pelo terminal, deixe desmarcado.
                   </label>
                 )}
-                <div className="grid grid-cols-2 gap-2">
-                  <Button type="button" variant="outline" onClick={() => window.history.back()}>
-                    Cancelar
+                <div className="grid gap-2">
+                  <Button type="submit" className="glow-gold w-full" disabled={!autorizado || enviando}>
+                    {enviando ? "Validando sessão…" : oauthConsent ? "Parear" : dispositivo ? "Confirmar" : "Autorizar conexão"}
                   </Button>
-                  <Button type="submit" className="glow-gold" disabled={!autorizado || enviando}>
-                    {enviando ? "Validando sessão..." : oauthConsent ? "Parear" : dispositivo ? "Confirmar" : "Autorizar"}
+                  <Button type="button" variant="outline" className="cd-auth-cancel w-full" onClick={() => window.history.back()}>
+                    Cancelar
                   </Button>
                 </div>
               </form>

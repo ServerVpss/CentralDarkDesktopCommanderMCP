@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { oauthConsentView } from "../src/lib/oauth-consent-view.ts";
+import { oauthConsentView, authorizationEnded, consentErrorMessage } from "../src/lib/oauth-consent-view.ts";
 test("OAuth nativo aceita authorization_id e exige detalhes verificados", () => {
   assert.equal(oauthConsentView("", "native-id", false, false), "loading");
   assert.equal(oauthConsentView("", "native-id", true, false), "ready");
@@ -20,4 +20,14 @@ test("login preserva unicamente o authorization_id nativo e nunca tokens", () =>
   assert.equal(safePairingPath(path + "#pair_code=ABCD-1234"), null);
   assert.equal(safePairingPath("/mcp-autorizar?authorization_id=bad"), null);
   assert.equal(safePairingPath("https://evil.invalid"+path), null);
+});
+
+test("authorization_not_found exibe explicação segura, sem ID nem mensagem bruta",()=>{
+ const expired={code:"authorization_not_found",status:404,message:"raw private id"};
+ assert.equal(authorizationEnded(expired),true);
+ assert.equal(authorizationEnded({code:"oauth_authorization_not_found"}),true);
+ assert.match(consentErrorMessage(expired,"Falha"),/já foi encerrada/);
+ assert.ok(!consentErrorMessage(expired,"Falha").includes("raw private id"));
+ assert.equal(authorizationEnded({status:404,message:"authorization not found"}),false);
+ assert.equal(consentErrorMessage({code:"unexpected",message:"private"},"Falha"),"Falha");
 });

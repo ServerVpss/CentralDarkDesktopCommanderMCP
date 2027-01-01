@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { CommanderResourceOAuth, type ExactToolsetOptions } from './commander-resource-oauth.js';
+import { CommanderResourceOAuth, type ExactToolsetOptions, wantsOAuthHtml, sendOAuthRecoveryPage } from './commander-resource-oauth.js';
 import {CommanderExactPublicTools} from './commander-exact-public-tools.js';
 import {createSupabaseExactToolAdapter} from './commander-supabase-exact-tool-adapter.js';
 import {createNativeReadiness,linuxHeadlessSnapshot} from "./commander-native-readiness.js";
@@ -718,11 +718,16 @@ export class RemoteHttpBackend {
         if (req.method === 'GET' && url.pathname === '/oauth/callback') {
             const item = this.pending.get(url.searchParams.get('state') || '');
             const code = url.searchParams.get('code');
-            if (!item || !code || item.expiresAt <= this.now()) return json(res, 400, { error: 'authorization_expired' });
+            if (!item || !code || item.expiresAt <= this.now()) {
+                if (wantsOAuthHtml(req)) return sendOAuthRecoveryPage(res,400);
+                return json(res, 400, { error: 'authorization_expired' });
+            }
             // The callback only receives the authorization code. The original
             // PKCE verifier remains with the device and arrives during polling.
-            if (item.authorizationCode || item.exchanging || item.accessToken)
+            if (item.authorizationCode || item.exchanging || item.accessToken) {
+                if (wantsOAuthHtml(req)) return sendOAuthRecoveryPage(res,409);
                 return json(res, 409, { error: 'authorization_already_received' });
+            }
             item.authorizationCode = code;
             return json(res, 200, { ok: true, status: 'authorization_received' });
         }

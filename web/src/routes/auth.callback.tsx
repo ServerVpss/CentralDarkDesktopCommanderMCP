@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Loader2, ShieldAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { AuthBrand } from "@/components/auth-brand";
 import { supabase } from "@/integrations/supabase/client";
 
 
@@ -52,11 +53,12 @@ export default function AuthCallback() {
   }, []);
 
   return (
-    <main className="grid min-h-dvh place-items-center px-4 pb-44 pt-16">
-      <section className="panel-gold w-full max-w-md p-7 text-center">
+    <main className="cd-auth-shell">
+      <section className="cd-auth-card text-center">
+        <AuthBrand/>
         {erro ? (
           <>
-            <ShieldAlert className="mx-auto size-8 text-destructive" />
+            <ShieldAlert aria-hidden="true" className="mx-auto size-8 text-destructive" />
             <h1 className="mt-4 text-2xl font-semibold">Acesso não concluído</h1>
             <p role="alert" className="mt-3 text-sm text-muted-foreground">
               {erro}
@@ -67,9 +69,9 @@ export default function AuthCallback() {
           </>
         ) : (
           <>
-            <Loader2 className="mx-auto size-8 animate-spin text-gold" />
+            <Loader2 aria-hidden="true" className="mx-auto size-8 animate-spin text-gold" />
             <h1 className="mt-4 text-2xl font-semibold">Concluindo acesso</h1>
-            <p className="mt-3 text-sm text-muted-foreground">
+            <p role="status" className="mt-3 text-sm text-muted-foreground">
               Validando sua sessão e retomando a conexão.
             </p>
           </>

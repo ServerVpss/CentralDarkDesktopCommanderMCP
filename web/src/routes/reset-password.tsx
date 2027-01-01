@@ -1,6 +1,6 @@
 import { finishAuth } from "@/lib/return-to";
 import { useEffect, useState } from "react";
-import { KeyRound } from "lucide-react";
+import { AuthBrand } from "@/components/auth-brand";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,10 +50,10 @@ export default function Redefinir() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center px-4 pb-44 pt-16">
-      <section className="panel-gold w-full max-w-md p-7">
-        <KeyRound className="size-6 text-gold" />
-        <h1 className="mt-4 text-3xl font-semibold">Nova senha</h1>
+    <main className="cd-auth-shell">
+      <section className="cd-auth-card">
+        <AuthBrand/>
+        <h1 className="mt-4 text-center text-2xl font-semibold">Nova senha</h1>
         {!pronto ? (
           <p className="mt-4 text-sm text-muted-foreground">
             Abra esta página pelo link enviado ao seu e-mail.
@@ -61,7 +61,7 @@ export default function Redefinir() {
         ) : (
           <form onSubmit={salvar} className="mt-6 space-y-4">
             <Input
-              type="password"
+              type="password" name="password"
               required
               minLength={6}
               autoComplete="new-password"

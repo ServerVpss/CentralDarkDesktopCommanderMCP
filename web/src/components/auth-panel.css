@@ -1,0 +1,22 @@
+/* Same CentralDark tokens and eye geometry, scoped to account access surfaces only. */
+.cd-auth-shell{display:grid;place-items:center;min-height:100dvh;width:100%;box-sizing:border-box;padding:clamp(16px,4vw,28px);background:var(--background);color:var(--foreground);color-scheme:dark}
+.cd-auth-card{width:100%;max-width:480px;min-width:0;box-sizing:border-box;border:1px solid var(--border);border-radius:var(--radius-xl);background:var(--card);box-shadow:var(--shadow-deep);padding:clamp(18px,4vw,28px);overflow-wrap:anywhere}
+.cd-auth-brand{display:grid;justify-items:center;gap:10px;text-align:center;margin-bottom:16px;color:var(--gold)}
+.cd-auth-brand .cd-eye-frame{width:52px;height:52px;border-radius:14px;color:var(--gold)}
+.cd-auth-brand .cd-eye-frame svg{width:32px;height:32px}
+.cd-auth-brand>span:last-child{font-size:11px;line-height:1.4;letter-spacing:.16em;font-weight:650}
+.cd-auth-card h1{text-wrap:balance}
+.cd-auth-card :is(button,input,summary,a):focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.cd-auth-card button{min-height:42px}
+.cd-auth-card input:is([type="email"],[type="password"],[type="text"]){min-height:42px;font-size:16px}
+.cd-auth-card input:is([type="checkbox"],[type="radio"]){accent-color:var(--gold)}
+.cd-auth-card .cd-auth-scope{padding:10px 12px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-foreground)}
+.cd-auth-card .cd-auth-scope summary{cursor:pointer;color:var(--gold-soft);padding:5px 0}
+.cd-auth-card .cd-auth-scope p{margin:5px 0;overflow-wrap:anywhere}
+.cd-auth-card .cd-auth-cancel{color:var(--muted-foreground);border-color:transparent;background:transparent}
+.cd-auth-card .cd-auth-cancel:hover{color:var(--foreground);background:var(--surface)}
+.cd-auth-card .cd-auth-device{padding:12px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);overflow-wrap:anywhere}
+@media(prefers-color-scheme:light){
+ .cd-auth-shell{color-scheme:light;--background:var(--forge-light);--foreground:var(--primary-foreground);--surface:color-mix(in oklab,var(--forge-light) 72%,var(--destructive-foreground));--surface-2:color-mix(in oklab,var(--forge-light) 83%,var(--gold-soft));--card:var(--surface);--card-foreground:var(--foreground);--muted-foreground:color-mix(in oklab,var(--primary-foreground) 62%,var(--forge-light));--border:color-mix(in oklab,var(--primary-foreground) 22%,transparent);--input:var(--border);--gold:color-mix(in oklab,oklch(.68 .12 84) 57%,var(--primary-foreground));--gold-soft:oklch(.45 .09 84);--secondary:var(--surface-2);--secondary-foreground:var(--foreground);--neon-green:oklch(.46 .14 155);--destructive:oklch(.44 .18 25)}
+}
+@media(prefers-reduced-motion:reduce){.cd-auth-card .animate-spin{animation:none}.cd-auth-card :is(button,a,input){transition:none}}

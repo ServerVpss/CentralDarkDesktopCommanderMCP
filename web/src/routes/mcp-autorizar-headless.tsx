@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { rememberPairing, safePairingPath } from "@/lib/return-to";
 import { Button } from "@/components/ui/button";
+import { AuthBrand } from "@/components/auth-brand";
+import { ShieldCheck } from "lucide-react";
 
 export default function HeadlessConsent() {
   const path = safePairingPath(window.location.pathname + window.location.search + window.location.hash);
@@ -65,23 +67,25 @@ export default function HeadlessConsent() {
     } finally { setBusy(false); }
   }
 
-  return <main className="grid min-h-dvh place-items-center px-4">
-    <section className="panel-gold w-full max-w-md p-7">
-      <h1 className="text-xl font-semibold text-gold">Autorizar servidor Linux</h1>
+  return <main className="cd-auth-shell">
+    <section className="cd-auth-card">
+      <AuthBrand/>
+      <h1 className="text-center text-2xl font-semibold">Autorizar servidor Linux</h1>
       {!pair && <p role="alert">Link de pareamento inválido.</p>}
-      {error && <p role="alert" className="mt-3">{error}</p>}
-      {done ? <p role="status" className="mt-3">Autorização confirmada. Volte ao terminal de {device} para acompanhar a conexão.</p> :
+      {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+      {pair&&!device&&!error&&<p role="status" className="mt-4 text-sm text-muted-foreground">Consultando dispositivo…</p>}
+      {done ? <p role="status" className="mt-4 text-center"><ShieldCheck aria-hidden="true" className="mx-auto mb-2 size-8 text-neon-green"/>Autorização confirmada. Volte ao terminal de {device} para acompanhar a conexão.</p> :
         device && <form onSubmit={approve} className="mt-4 grid gap-4">
-          <p>Dispositivo: <strong>{device}</strong></p>
+          <p className="cd-auth-device text-sm">Dispositivo: <strong>{device}</strong></p>
           <label className="grid gap-2">Código exibido no terminal
-            <input className="rounded border bg-transparent p-2" autoComplete="off" maxLength={9}
+            <input type="text" name="user_code" className="rounded border border-input bg-background p-2 font-mono tracking-widest" autoComplete="off" spellCheck={false} maxLength={9}
               value={code} onChange={event => setCode(event.target.value.toUpperCase())} required />
           </label>
           <label className="flex items-start gap-2">
             <input type="checkbox" checked={persistent} onChange={event => setPersistent(event.target.checked)} />
             Manter o vínculo após esta sessão
           </label>
-          <Button type="submit" disabled={busy || !/^[A-F0-9]{4}-[A-F0-9]{4}$/.test(code)}>Autorizar dispositivo</Button>
+          <Button type="submit" disabled={busy || !/^[A-F0-9]{4}-[A-F0-9]{4}$/.test(code)}>{busy?"Autorizando…":"Autorizar dispositivo"}</Button>
         </form>}
     </section>
   </main>;

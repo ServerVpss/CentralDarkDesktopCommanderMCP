@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {createToolsetConsentAdapter} from './commander-toolset-consent-adapter.js';
+import {commanderOAuthDocument,commanderOAuthConsentBody,commanderOAuthRecoveryBody,commanderOAuthWaitingBody} from './commander-oauth-consent-html.js';
 type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
 export type ExactToolsetOptions={resolvePolicySet:(context:{ownerId:string;sessionId:string;deviceId:string;upstreamClientId:string})=>Promise<ToolPolicy[]|null>};
 
@@ -44,7 +45,14 @@ function html(res:ServerResponse,status:number,body:string):void {
  if(status===200)res.setHeader('Referrer-Policy','strict-origin');
  res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
  res.setHeader('X-Frame-Options','DENY');
- res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CentralDark Commander</title><style>body{font:16px system-ui;background:#121019;color:#fff;margin:0;padding:32px}main{max-width:540px;margin:auto}button,select{padding:12px;margin:8px 0;border-radius:7px}button{background:#743ad8;color:white;border:0}p{line-height:1.5}</style><main>'+body+'</main></html>');
+ res.end(commanderOAuthDocument(body));
+}
+export function wantsOAuthHtml(req:IncomingMessage):boolean {
+ return String(req.headers.accept||'').split(',').some(value=>value.trim().split(';')[0].toLowerCase()==='text/html');
+}
+export function sendOAuthRecoveryPage(res:ServerResponse,status:number):void {html(res,status,commanderOAuthRecoveryBody());}
+function invalidConsent(req:IncomingMessage,res:ServerResponse):void {
+ if(wantsOAuthHtml(req))sendOAuthRecoveryPage(res,403);else json(res,403,{error:'invalid_consent'});
 }
 function unique(p:URLSearchParams):boolean {
  return Array.from(new Set(p.keys())).every(k=>p.getAll(k).length===1);
@@ -90,7 +98,8 @@ export class CommanderResourceOAuth {
   headers(res);res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');
   res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   res.setHeader('X-Frame-Options','DENY');
-  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url='+target+'"><title>CentralDark Commander</title><p>Retornando ao ChatGPT.</p><a rel="noreferrer" href="'+target+'">Continuar para ChatGPT</a></html>');
+  const consentConfirmed='code' in value;
+  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url='+target+'"><title>CentralDark Commander</title><h1>'+(consentConfirmed?'Autorização confirmada':'Autorização não concluída')+'</h1><p>'+(consentConfirmed?'Volte ao ChatGPT para concluir a conexão.':'Retornando ao ChatGPT. Se necessário, comece uma nova solicitação pelo conector.')+'</p><a rel="noreferrer" href="'+target+'">Continuar para ChatGPT</a></html>');
  }
  private async checkClient():Promise<boolean>{
   try{
@@ -145,7 +154,7 @@ export class CommanderResourceOAuth {
   if(wait){
    const ticket=url.searchParams.get('wait')||'',w=this.waiting.get(ticket);
    const cookie=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-commander_consent='))?.split('=')[1]||'';
-   if(!unique(url.searchParams)||url.searchParams.size!==1||!w||!safeEqual(w.cookie,cookie)){json(res,403,{error:'invalid_consent'});return true;}
+   if(!unique(url.searchParams)||url.searchParams.size!==1||!w||!safeEqual(w.cookie,cookie)){invalidConsent(req,res);return true;}
    const status=await createToolsetConsentAdapter(this.admin).status(w.context,w.pending);
    if(!status||status.decision==='denied'||status.decision==='expired'){
     this.waiting.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
@@ -155,7 +164,7 @@ export class CommanderResourceOAuth {
     this.waiting.delete(ticket);res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
     this.returnClient(res,w.flow,{code:w.code},true);return true;
    }
-   html(res,200,'<h1>Aguardando confirmação no dispositivo</h1><p>Confirme as capacidades exibidas no Segredo Agente Remoto.</p><a href="/authorize?wait='+ticket+'">Verificar confirmação</a><meta http-equiv="refresh" content="3;url=/authorize?wait='+ticket+'">');return true;
+   html(res,200,commanderOAuthWaitingBody(ticket));return true;
   }
   if(authRequest){
    const p=url.searchParams;const requestedState=p.get('state')||'';
@@ -206,7 +215,7 @@ export class CommanderResourceOAuth {
     const ticket=random(),csrf=random(),cookie=random();
     this.consents.set(ticket,{flow,user:id.user,session:id.session,devices,csrf,cookie,expires:this.now()+TTL});
     res.setHeader('Set-Cookie','__Host-commander_consent='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=300');
-    html(res,200,'<h1>Autorizar ChatGPT</h1><p>Conta: '+esc(id.email)+'</p><p>'+(flow.scope==='mcp.tools'?'O ChatGPT terá as capacidades exibidas do computador escolhido, incluindo acesso aos arquivos locais e execução de comandos conforme a configuração do motor. O vínculo permanece até sair da conta ou revogar. Halo e cursor virtual, quando exibidos, apenas sinalizam o alvo autorizado: a autorização permanente dessas duas capacidades evita confirmações repetidas. As demais operações de escrita e execução continuam a exigir a confirmação aplicável no dispositivo.':'O ChatGPT poderá consultar a lista de processos do dispositivo escolhido, somente leitura. O acesso segue o vínculo do dispositivo: permanente até sair da conta ou revogar, ou temporário para vínculos antigos.')+'</p><form method="post" action="/authorize"><input type="hidden" name="ticket" value="'+ticket+'"><input type="hidden" name="csrf" value="'+csrf+'"><label>Dispositivo autorizado<br><select name="device" required><option value="">Selecione</option>'+devices.map(x=>'<option value="'+x.id+'">'+esc(x.name)+(x.bindingMode==='persistent'?' · permanente':' · temporário')+(x.policySet?' · '+esc(x.policySet.map(t=>t.tool).join(', ')):'')+'</option>').join('')+'</select></label><br><button name="decision" value="allow">'+(flow.scope==='mcp.tools'?'Autorizar capacidades exibidas':'Autorizar somente leitura')+'</button><button name="decision" value="deny" formnovalidate>Cancelar</button></form>');return true;
+    html(res,200,commanderOAuthConsentBody(flow.scope,id.email,devices,ticket,csrf));return true;
    }catch{this.returnClient(res,flow,{error:'server_error'});return true;}
   }
   if(consent){
@@ -214,7 +223,7 @@ export class CommanderResourceOAuth {
    const cookie=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-commander_consent='))?.split('=')[1]||'';
    if(!p||!c||c.expires<=this.now()||req.headers.origin!==this.options.publicOrigin||!safeEqual(c.csrf,p.get('csrf')||'')||!safeEqual(c.cookie,cookie)){
     console.warn('COMMANDER_OAUTH_CONSENT_REJECTED',JSON.stringify({body:!!p,ticket:!!c,expired:!!c&&c.expires<=this.now(),origin:req.headers.origin===this.options.publicOrigin?'matched':req.headers.origin==='null'?'null':req.headers.origin?'other':'absent',csrf:!!c&&!!p&&safeEqual(c.csrf,p.get('csrf')||''),cookie:!!c&&safeEqual(c.cookie,cookie)}));
-    json(res,403,{error:'invalid_consent'});return true;
+    invalidConsent(req,res);return true;
    }
    this.consents.delete(ticket);
    const device=c.devices.find(x=>x.id===p.get('device'));
@@ -231,7 +240,7 @@ export class CommanderResourceOAuth {
     const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>current.find(t=>t.tool===name)??null).prepare(context,{duration:'persistent',tools:current.map(t=>t.tool)},grantId,digest(code),c.flow.challenge);
     if(!pending||pending.decision==='denied'){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     this.waiting.set(ticket,{flow:c.flow,context,pending,code,cookie:c.cookie,expires:c.expires});
-    html(res,200,'<h1>Aguardando confirmação no dispositivo</h1><p>Confirme as capacidades exibidas no Segredo Agente Remoto.</p><a href="/authorize?wait='+ticket+'">Verificar confirmação</a><meta http-equiv="refresh" content="3;url=/authorize?wait='+ticket+'">');return true;
+    html(res,200,commanderOAuthWaitingBody(ticket));return true;
    }
    res.setHeader('Set-Cookie','__Host-commander_consent=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0');
 

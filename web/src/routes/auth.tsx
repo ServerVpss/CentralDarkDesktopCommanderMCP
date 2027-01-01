@@ -1,7 +1,7 @@
 import { finishAuth } from "@/lib/return-to";
 import { readRememberedEmail, rememberEmail } from "@/lib/remember-email";
 import { useEffect, useState } from "react";
-import { LockKeyhole } from "lucide-react";
+import { AuthBrand } from "@/components/auth-brand";
 import { googleLoginAvailable, supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -137,13 +137,10 @@ export default function PaginaAcesso() {
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center px-4 pb-44 pt-16">
-      <section className="panel-gold w-full max-w-md p-7">
-        <LockKeyhole className="size-6 text-gold" />
-        <p className="mt-5 font-mono text-[10px] tracking-[0.2em] text-gold uppercase">
-          ACESSO AO MCP
-        </p>
-        <h1 className="mt-3 text-3xl font-semibold">
+    <main className="cd-auth-shell">
+      <section className="cd-auth-card">
+        <AuthBrand/>
+        <h1 className="mt-3 text-center text-2xl font-semibold">
           {modo === "entrar" ? "Entrar na CentralDark" : "Criar conta"}
         </h1>
 
@@ -179,7 +176,7 @@ export default function PaginaAcesso() {
 
         <form onSubmit={enviar} className="mt-6 space-y-4">
           <Input
-            type="email"
+            type="email" name="email" spellCheck={false}
             required
             autoComplete="email"
             value={email}
@@ -188,7 +185,7 @@ export default function PaginaAcesso() {
             aria-label="E-mail"
           />
           <Input
-            type="password"
+            type="password" name="password"
             required
             minLength={6}
             autoComplete={modo === "criar" ? "new-password" : "current-password"}
