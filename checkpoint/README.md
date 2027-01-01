@@ -1598,3 +1598,42 @@ FIXED_POINT: false
 ```
 
 CI anterior: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53133325441. Nenhuma regra do executor foi modificada.
+
+
+## RASTRO - 2027-01-01 - alpha.4 assinada em producao Contabo
+
+```yaml
+MISSION_ID: "CD-COMMANDER-NATIVE-PERMISSIONS-20270101"
+CHECKPOINT_ID: "checkpoint/README.md"
+DELTA_ID: "signed-alpha4-contabo-production"
+FINDING_ID: "CI-53135870037; deployment and native MCP proof"
+DATA_ISO: "2027-01-01T12:17:28.025Z"
+AGENTE: "SOL / integrador autorizado"
+OWNER: "CentralDarkDesktopCommanderMCP"
+REPO: "ServerVpss/CentralDarkDesktopCommanderMCP"
+BRANCH: "main"
+MAIN_SHA: "c34d39cef1cc7bd494ee4002f7d9c7a37dc2b2eb"
+HEAD_SHA: "c34d39cef1cc7bd494ee4002f7d9c7a37dc2b2eb"
+BLOB_SHA: "2893edbcb68938ef5eb8eea3d37cd742910fe1c8"
+ARQUIVO: "Release v0.3.8-alpha.4; centraldark_commandermcp; centraldark-device-agent.service; web/.deploy/installers/current; checkpoint/README.md"
+LINHA: "Publicacao e runtime da versao assinada"
+DESCOBERTA: "CI oficial aprovou correcoes CIMD e escopo Linux; produto anterior alpha.3 ainda ativo."
+HIPOTESE: "Promover pacote assinado e backend com dependencias existentes, migracao guardada e sessao persistente."
+CAUSA: "Publicacao da fonte e CI nao atualizavam automaticamente o agente Linux instalado."
+BASELINE_T0: "Agente alpha.3 root/NoNewPrivileges; backend oauth-cimd-tree-3c3b51ef; DB prepare MD5 6ad486758a0cf93e1847e81428acca5e; contagens 10/10/35."
+MENOR_DELTA: "Release alpha.4 assinada com chave existente, migracao transacional, substituicao do servico existente e instalador publico por ponteiro atomico. Sem novo vinculo ou grant."
+TESTE: "CI 156 total: 153 pass, 0 fail, 3 skip. Backend Alpine 7/7; native Ubuntu 6 pass, 2 skip. Assinatura Verified OK; prova SQL positiva/negativa. MCP Contabo read_file /etc/hostname e list_processes."
+RESULTADO_T1: "Backend 1/1 linux-alpha4-c34d39ce, imagem sha256:c589baf334403bc981574f349ce20bb392d3ebf0da65cd2bc5cea3df400e932d. Agente alpha.4 ativo PID 3535881 root NNP=yes; instalador publico HTTP200 SHA256 7f83f41ddc35bfcc323546b5e944ca9dbdc62a1f16feb6243512f14fcc162342. Contagens 10/10/35. Alpha.3 removida: du 256M; apenas alpha.4 instalada."
+CONTRAPROVA: "MCP proprio Contabo retornou vmi3790535 e lista contendo PID novo; DB prepare MD5 3c300349b0ecdf65cf25a5c0913ea31e e recusa fora do escopo. Pin cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3 preservado. Patch antigo corresponde a b9871968, ja integrado; rollback assinado alpha.3 verificado. RDC VPS inactive intencional."
+EVIDENCIA_SHA256: "Bundle assinado 88886bc0faff13a810de705bfaa8a3266843174f5f979a80b3b09c9986b0a33c"
+RECIBO: "CI 53135870037 job 164542452524; release v0.3.8-alpha.4 commit c34d39ce; MCP read cad7bfb2-5075-4250-be5f-0d4f254def46; list 86fbe8ca-b31b-4a7e-8b74-3ec65c192b95; RDC deploy 21216/20460, upgrade 37900, public installer 39664, cleanup 39148."
+STATUS: "PRODUCAO_ATUALIZADA_E_LEITURAS_MCP_COMPROVADAS"
+DEPENDENCIAS: "Mesma identidade, permissoes, assinatura, servicos e distribuicao; rollback pelo release anterior e imagem anterior. Sem alteracao do RDC."
+ULTIMO_PASS: "Alpha.4 em runtime e MCP leitura/listagem reais; instalacao antiga removida apos verificacao."
+NEXT_CURSOR: "Atualizacao solicitada concluida. Provas reais de efeitos continuos e OAuth OpenCode/Hermes ainda nao executadas nesta rodada; dependem de escopos efetivamente autorizados. Nao criar grants automaticamente."
+FIXED_POINT: "SIM para atualizacao assinada, runtime e operacoes de leitura verificadas; PENDENTE para aceite integral das capacidades de efeito e clientes OAuth externos."
+```
+
+Provas: [CI](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53135870037), [release assinada](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.4), [instalador publico](https://mcp.centralldark.com/install.sh).
+
+#OBSERVACOES#: owner CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; escopo atualizacao assinada Contabo; efeito runtime e leitura/listagem MCP reais; recibos acima. Teste nativo com caminho Ubuntu /usr/bin/true nao se aplica ao Alpine backend; testes separados nos respectivos ambientes. Nenhuma regra de autorizacao relaxada. Mantido o historico GitHub e a possibilidade de reversao sem segunda instalacao ativa.
