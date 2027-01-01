@@ -120,6 +120,270 @@ env:
   REGISTRY_VERSION_URL: 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.wonderwhy-er%2Fdesktop-commander/versions'
 
 jobs:
+  centraldark_signed_release:
+    name: CentralDark Signed Release
+
+    if: >-
+      github.repository == 'ServerVpss/CentralDarkDesktopCommanderMCP' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'segredounlock' &&
+      github.triggering_actor == 'segredounlock' &&
+      github.workflow_ref == 'ServerVpss/CentralDarkDesktopCommanderMCP/.github/workflows/release.yml@refs/heads/main' &&
+      vars.CENTRALDARK_CONTABO_ENABLED == 'true' &&
+      inputs.tag != '' &&
+      inputs.bump == 'none' &&
+      !inputs.rehearsal &&
+      !inputs.skip_tests &&
+      !inputs.skip_github_release
+
+    runs-on: micro
+    timeout-minutes: 45
+
+    permissions:
+      contents: write
+
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      SIGNING_KEY_FILE: ${{ vars.CENTRALDARK_RELEASE_SIGNING_KEY_FILE }}
+      TRUSTED_PUBLIC_KEY_B64: 'LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQm9qQU5CZ2txaGtpRzl3MEJBUUVGQUFPQ0FZOEFNSUlCaWdLQ0FZRUF0RmN3aUdsK3RrWnpEVDEvT1hrYQo3UGp4cnpCT1VYcFBPSFdxdUV1cWNpU3NXcjdCTkVBZmNTV2tBR1FpM2RTemZtTXZ0SW5meGR2aG96eWJQMlFtCm1BSE5hdjRwTDRTby9pMnRhSUt4ZTl2VFVCMDVVb2JmSDZKdlZVdTExejhJalNNRllLOHVTQlhZUzlWV1IwMDkKRFJueTF6NkFQb0VoYWpsRFNYdExXYUxMUzRiZEM3aHB4MGMyc2JYMUhuVjU2VFBqZ1lmZTVaK1ZQMXllcjdGTQpjaUdDL2ZIV3lYdGxqdVVTbWgxZGVlSzhVYW85UFlsOHhLMXFHYVp4YzB1emNjTWxYaDhJZWcvMStSWkhIMVNUCk83Rnk1amNWa1AwWVNJczdXbkg1eXo2ZWJrYTJxNk9qYXJMU0dLYy91ek9tMUlHR1h1dDdVNVdBMjZwT3lpK3EKYlFEdkN0TVpKN1FDbGRKUnFjNDRnOWEwSW5zaE5aQ0tUWVZJeVV6ejZzS3FZblBxUzZMc3c2ZVZuV3hzeVIydwovMEZVUUpKdmRwYW1FSEd2UXRuUDYzaVVQS3JwZE5PS29XZnBDWU9WRmdjeWJOZ0RudkMyNUhJakZuQjNFZ2NvCjZKUW5XMXlsTEY4YnkxcENqVk51UVd3Q3FxRG5sbnRnaU41d1MvYzNkQ1dMQWdNQkFBRT0KLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tCg=='
+      CENTRALDARK_TRUSTED_RUN: 'true'
+
+    steps:
+      - name: Validate trusted Contabo runner before checkout
+        if: env.CENTRALDARK_TRUSTED_RUN == 'true'
+        shell: bash
+        working-directory: .
+        run: |
+          set -euo pipefail
+          test "$RUNNER_NAME" = centraldark-runner-contabo-1
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(id -u)" = 1001
+          test ! -S /var/run/docker.sock
+          echo CENTRALDARK_CONTABO_RUNNER=PASS
+
+      - name: Validate numeric release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+
+      - name: Checkout official repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate signed release source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git fetch origin main --tags
+
+          SOURCE="$(git rev-parse "refs/tags/$TAG^{commit}")"
+
+          git merge-base --is-ancestor "$SOURCE" origin/main
+
+          test "$(git ls-remote --refs origin "refs/tags/$TAG")" \
+            = "$SOURCE"$'\t'"refs/tags/$TAG"
+
+          git checkout --detach "$SOURCE"
+
+          VERSION="$(node -p "require('./package.json').version")"
+
+          test "v$VERSION" = "$TAG"
+
+          node --check scripts/publish-release.cjs
+          node --check scripts/centraldark-release.cjs
+          node --check scripts/centraldark-release-reconcile.cjs
+
+          test -z "$(git status --porcelain)"
+
+      - name: Build sign publish and verify
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+
+          VERSION="${TAG#v}"
+          SOURCE="$(git rev-parse HEAD)"
+          ARCHIVE="centraldark-linux-device-$VERSION.tar.gz"
+
+          TEMP="$(mktemp -d "$RUNNER_TEMP/centraldark-release.XXXXXX")"
+          BUILD_TEMP=""
+
+          cleanup() {
+            rm -rf -- "$TEMP"
+            if [ -n "$BUILD_TEMP" ]; then
+              rm -rf -- "$BUILD_TEMP"
+            fi
+          }
+
+          trap cleanup EXIT
+
+          printf '%s' "$TRUSTED_PUBLIC_KEY_B64" |
+            base64 -d > "$TEMP/public.pem"
+
+          openssl pkey -pubin -in "$TEMP/public.pem" -noout
+
+          # Diferencia release inexistente de falha de acesso.
+
+          RC=0
+
+          gh api --include \
+            "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            > "$TEMP/response" 2>"$TEMP/api-error" || RC=$?
+
+          HTTP="$(awk 'NR==1 {print $2}' "$TEMP/response")"
+
+          STATE="missing"
+          COUNT=0
+
+          case "$HTTP" in
+            200)
+              test "$RC" -eq 0
+
+              read -r STATE COUNT < <(
+                node - "$TEMP/response" <<'NODE'
+          const fs = require('fs');
+          const text = fs.readFileSync(process.argv[2], 'utf8');
+          const pos = text.search(/\r?\n\r?\n/);
+          if (pos < 0) throw new Error('Resposta GitHub invalida');
+          const release = JSON.parse(text.slice(pos).trim());
+          console.log(
+            release.draft ? 'draft' : 'published',
+            release.assets.length
+          );
+          NODE
+              )
+              ;;
+            404)
+              STATE="missing"
+              ;;
+            *)
+              echo "Falha consultando release: HTTP $HTTP"
+              exit 1
+              ;;
+          esac
+
+          STORE="$HOME/.cache/centraldark-signed-releases"
+          STAGE="$STORE/$TAG"
+
+          if [ "$STATE" = "published" ]; then
+
+            echo "Release existente: verificacao sem republicacao"
+
+            mkdir -p "$TEMP/published"
+
+            gh release download "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "$ARCHIVE" \
+              --pattern "$ARCHIVE.sha256" \
+              --pattern "$ARCHIVE.sha256.sig" \
+              --pattern install.sh \
+              --dir "$TEMP/published"
+
+            ARTIFACTS="$TEMP/published"
+
+          else
+
+            mkdir -p "$STORE"
+
+            if [ -d "$STAGE" ]; then
+
+              test "$(cat "$STAGE/source.sha")" = "$SOURCE"
+
+              echo "Reutilizando pacote assinado anterior"
+
+            else
+
+              if [ "$STATE" = "draft" ] && [ "$COUNT" -gt 0 ]; then
+                echo "Rascunho parcial sem os artefatos originais."
+                echo "Recupere os mesmos bytes assinados."
+                exit 1
+              fi
+
+              test -n "$SIGNING_KEY_FILE"
+              test -r "$SIGNING_KEY_FILE"
+
+              openssl pkey \
+                -in "$SIGNING_KEY_FILE" \
+                -passin pass: \
+                -pubout \
+                -outform DER \
+                > "$TEMP/derived.der"
+
+              openssl pkey \
+                -pubin \
+                -in "$TEMP/public.pem" \
+                -outform DER \
+                > "$TEMP/trusted.der"
+
+              cmp -s "$TEMP/derived.der" "$TEMP/trusted.der"
+
+              npm ci --ignore-scripts
+              npm run build
+
+              node --test centraldark/test/*.test.mjs
+
+              node --test test/test-release-alpha-promotion.js
+
+              BUILD_TEMP="$(
+                mktemp -d "$STORE/.build-$TAG.XXXXXX"
+              )"
+
+              printf '%s\n' "$SOURCE" > "$BUILD_TEMP/source.sha"
+
+              bash scripts/remote/build-centraldark-linux-release.sh \
+                --version "$VERSION" \
+                --signing-key "$SIGNING_KEY_FILE" \
+                --trusted-public-key "$TEMP/public.pem" \
+                --output "$BUILD_TEMP/bundle"
+
+              test ! -e "$STAGE"
+
+              mv -T -- "$BUILD_TEMP" "$STAGE"
+
+              BUILD_TEMP=""
+
+            fi
+
+            ARTIFACTS="$STAGE/bundle"
+
+          fi
+
+          # Publicador oficial existente.
+          # Sem npm externo e sem MCP Registry upstream.
+
+          node scripts/publish-release.cjs \
+            --centraldark-tag="$TAG" \
+            --centraldark-artifacts="$ARTIFACTS" \
+            --centraldark-public-key="$TEMP/public.pem" \
+            --yes
+
+          test "$(
+            gh release view "$TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --json isDraft \
+              --jq .isDraft
+          )" = "false"
+
+          if [ "$STATE" != "published" ] && [ -d "$STAGE" ]; then
+            test "$(cat "$STAGE/source.sha")" = "$SOURCE"
+            rm -rf -- "$STAGE"
+          fi
+
+          echo "CENTRALDARK_SIGNED_RELEASE=PASS"
+
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+
   # Everything that can fail without consequence, ending in the one push that
   # writes to origin. The .mcpb and the bumped version files cross to the
   # publishing jobs as an artifact — separate runners share no filesystem.
