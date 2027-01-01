@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
-import {readFileSync,writeFileSync,mkdirSync,chmodSync,existsSync,symlinkSync,linkSync,mkdtempSync,rmSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,chmodSync,existsSync,symlinkSync,linkSync,mkdtempSync,rmSync,realpathSync} from "node:fs";
 import {join} from "node:path";
 import {prepareContinuousScope,saveContinuousScope,readContinuousScope,revokeContinuousScope,continuousVariants,continuousCheckedArgs,PERSISTENT_SOURCE} from "../linux-continuous-scope.mjs";
 import {tmpdir} from "node:os";
@@ -203,16 +203,28 @@ test("continuous owner scope rejects outside roots, arbitrary commands, symlink/
   try{
     const project=join(base,"project"),state=join(base,"state"),outside=join(base,"outside");for(const d of [project,state,outside])mkdirSync(d,{mode:0o700});
     const sessionFile=join(state,"session.json"),session={device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent"},identity=inheritedLinuxIdentity();
-    const record=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u"]);
+    // Unit fixture: use a canonical protected binary, not a distro-specific alias.
+    // The real-motor test below still checks the actual UID command.
+    const executable=realpathSync("/usr/bin/true");
+    const approvedCommand=executable+" probe",differentCommand=executable+" other";
+    const alias=join(outside,"executable-alias");
+    symlinkSync(executable,alias);
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],[alias+" probe"]),/fora do perfil/);
+    const idPath=realpathSync("/usr/bin/id");
+    console.log("CI_NATIVE_TEST_BINARY="+executable+"; ID_REALPATH="+idPath);
+    if(idPath!=="/usr/bin/id"){
+      assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u"]),/fora do perfil/);
+    }
+    const record=prepareContinuousScope(sessionFile,session,identity,[project],[approvedCommand]);
     saveContinuousScope(sessionFile,session,identity,record);
     assert.deepEqual(readContinuousScope(sessionFile,session,identity),record);
     assert.equal(readContinuousScope(sessionFile,{...session,owner_user_id:randomUUID()},identity),null);
     assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,["/"],[]));
-    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u; /usr/bin/id"]));
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],[approvedCommand+"; "+executable]));
     assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/bash -c id"]));
-    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id --exec=x"]));
-    const configurable=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/true"]);
-    assert.equal(configurable.commands[0].command,"/usr/bin/true");
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],[executable+" --exec=x"]));
+    const configurable=prepareContinuousScope(sessionFile,session,identity,[project],[executable]);
+    assert.equal(configurable.commands[0].command,executable);
     const snapshot=await snapshotV2(mockedEngine(),definitions,hash(manifest),identity,sessionFile);
     const variants=continuousVariants(snapshot,record);
     assert.equal(variants.get("write_file").constraints.confirmation_mode,"persistent_scoped_effect_v1");
@@ -223,12 +235,12 @@ test("continuous owner scope rejects outside roots, arbitrary commands, symlink/
     writeFileSync(normal,"known");linkSync(normal,join(project,"alias"));assert.equal(await check(normal),null);
     symlinkSync(other,join(project,"symlink"));assert.equal(await check(join(project,"symlink")),null);
     assert.equal(await check(project),null);
-    const command={command:"/usr/bin/id -u",timeout_ms:3000};
+    const command={command:approvedCommand,timeout_ms:3000};
     assert.equal(continuousCheckedArgs("start_process",command,{args:command,target:null},record).args.shell,"/bin/sh");
-    assert.equal(continuousCheckedArgs("start_process",{...command,command:"/usr/bin/id -g"},{args:command,target:null},record),null);
+    assert.equal(continuousCheckedArgs("start_process",{...command,command:differentCommand},{args:command,target:null},record),null);
     assert.equal(continuousCheckedArgs("start_process",{...command,shell:"/bin/bash"},{args:command,target:null},record),null);
     revokeContinuousScope(sessionFile);assert.equal(readContinuousScope(sessionFile,session,identity),null);
-    const replacement=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u"]);
+    const replacement=prepareContinuousScope(sessionFile,session,identity,[project],[approvedCommand]);
     assert.notEqual(replacement.nonce,record.nonce);
     assert.notEqual(continuousVariants(snapshot,replacement).get("write_file").constraints.native_policy_digest,variants.get("write_file").constraints.native_policy_digest);
   }finally{rmSync(base,{recursive:true,force:true});}

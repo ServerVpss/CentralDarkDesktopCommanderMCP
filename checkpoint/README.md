@@ -1436,3 +1436,40 @@ Arquivos preservados (blob Git):
 - `src/commander-remote-tool-policy-preflight.mjs` - `10787ef496c89a8ddf00fd787512897e98f1d4f0`
 - `src/commander-resource-oauth.ts` - `49f03c8ab541e0f8beaac8fe352f2e27e261b206`
 - `supabase/migrations/20270101095726_commander_persistent_scoped_effect.sql` - `1634917d169050a10b86a8ab9150b9b8f4b5786c`
+
+
+## RASTRO - 2027-01-01 - CI portavel e separacao de releases alpha
+
+```yaml
+MISSION_ID: CD-COMMANDER-NATIVE-PERMISSIONS-20270101
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: ci-portable-native-fixture-stable-tag-filter
+FINDING_ID: package-94-release-alpha-trigger
+DATA_ISO: 2027-01-01T11:11:18+00:00
+AGENTE: SOL
+OWNER: CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 63fbfb066dcdfb8d47d24a74fdce41342ec43b76
+HEAD_SHA: 63fbfb066dcdfb8d47d24a74fdce41342ec43b76
+BLOB_SHA: 7a71c7a35d407387efc325cec6849e2d14be3748
+ARQUIVO: centraldark/test/linux-native-v2.test.mjs; .github/workflows/release.yml
+LINHA: teste continuous owner scope; push.tags
+DESCOBERTA: job 164522297944 no Ubuntu 26.04 falhou no teste 77; releases alpha.2 e alpha.3 foram encaminhadas ao workflow estavel.
+HIPOTESE: o fixture id depende do caminho de executavel da distribuicao; o filtro v* inclui pre-releases.
+CAUSA: commandRecord recusou o caminho de teste na linha 40; Ubuntu recente usa links para utilitarios uutils. O filtro v* inclui v0.3.8-alpha.N. Confirmar o caminho exato no proximo CI.
+BASELINE_T0: pacote 149 aprovados, 1 falha, 3 pulados; build aprovado. Aviso Node 20 nao foi a causa.
+MENOR_DELTA: fixture unitario usa caminho real de true, conserva negativas e acrescenta recusa de alias; workflow estavel exclui v*-*; sem mudanca no executor ou na autoridade.
+TESTE: teste focal 1/1 na Contabo, incluindo alias recusado; 7/7 casos de filtro de tags.
+RESULTADO_T1: candidato testado localmente; CI hospedado da nova revisao pendente.
+CONTRAPROVA: alias criado para a bancada recusado; comparacao de argumentos distintos e negativas anteriores mantidas; tags estaveis e test-v continuam elegiveis.
+EVIDENCIA_SHA256: 63ed62b3b07a026573510718296f811a6718c1924726f3d11956d2db08e077ec
+RECIBO: job 164522297944; RDC PID 40632; blobs f9ac061fc882b0fb6eaab3568620b3b075abde62 e 57082c83d4a06dabe602accdb2355184dfc95c7b.
+STATUS: CANDIDATO_CI_TESTADO_LOCALMENTE
+DEPENDENCIAS: GitHub Actions da nova MAIN; prova final de producao e integracao CIMD continuam separadas.
+ULTIMO_PASS: fixture focal e casos do filtro aprovados localmente.
+NEXT_CURSOR: conferir pacote na MAIN, sem repetir releases antigas ou publicar nova versao nesta etapa.
+FIXED_POINT: false
+```
+
+[CI original](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53129423355/job/164522297944). O teste de motor real e suas condicoes continuam intactos. O caminho nativo de distribuicao assinada permanece inalterado. Nenhuma tag, pacote npm, banco, servico ativo ou permissao real foi alterada. O aviso de runtime Node 20 das Actions permanece fora desta correcao focal.

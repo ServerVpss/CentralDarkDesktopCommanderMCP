@@ -61,7 +61,9 @@ name: Release
 
 on:
   push:
-    tags: ['v*', 'test-v*']
+    # Signed CentralDark alpha releases have their own distribution path.
+    # Do not route pre-release tags to the stable publisher.
+    tags: ['v*', '!v*-*', 'test-v*']
   workflow_dispatch:
     inputs:
       bump:
