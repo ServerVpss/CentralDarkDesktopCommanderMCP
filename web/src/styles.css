@@ -187,17 +187,31 @@
 .cd-account-instructions { margin-top:16px; padding:18px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--background); }
 .cd-account-instructions ol { list-style:decimal; padding-left:22px; margin:12px 0; font-size:14px; line-height:1.9; }
 .cd-account-instructions p,.cd-account-client-details p { color:var(--muted-foreground); font-size:13px; line-height:1.5; margin:0 0 12px; }
-.cd-account-client { border-top:1px solid var(--border); }
-.cd-account-client:first-of-type { margin-top:17px; }
+.cd-account-integrations,.cd-account-device-panel { box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--border) 45%,transparent); }
+.cd-account-integrations { padding:20px 22px; }
+.cd-account-integrations h2 { font-size:14px; font-weight:700; }
+.cd-account-integrations .cd-account-card-heading p { font-size:13px; }
+.cd-account-client { border:0; }
+.cd-account-client:first-of-type { margin-top:10px; }
 .cd-account-client summary,.cd-account-faq summary { display:flex; gap:13px; align-items:center; cursor:pointer; list-style:none; padding:14px 0; }
+.cd-account-client summary { gap:11px; min-height:68px; padding:12px 0; border-radius:9px; transition:background-color 160ms ease; }
+.cd-account-client summary:hover { background:color-mix(in oklab,var(--surface-2) 50%,transparent); }
+.cd-account-client summary:focus-visible { outline:2px solid var(--neon-blue); outline-offset:3px; }
 .cd-account-client summary::-webkit-details-marker,.cd-account-faq summary::-webkit-details-marker { display:none; }
-.cd-account-client-icon { width:39px; height:39px; flex:none; display:grid; place-items:center; font:600 12px var(--font-mono); color:var(--gold); border:1px solid var(--border); border-radius:var(--radius-md); background:var(--surface-2); }
-.cd-account-client-text { flex:1; min-width:0; }
+.cd-account-client-icon { width:36px; height:36px; flex:none; display:grid; place-items:center; border:1px solid color-mix(in oklab,var(--border) 55%,transparent); border-radius:9px; background:var(--surface-2); }
+.cd-account-client[data-brand="openai"] .cd-account-client-icon { background:#74aa9c; border-color:transparent; }
+.cd-account-client[data-brand="claude-color"] .cd-account-client-icon { background:#d97757; border-color:transparent; }
+.cd-account-client[data-brand="gemini-color"] .cd-account-client-icon,.cd-account-client[data-brand="lovable-color"] .cd-account-client-icon,.cd-account-client[data-brand="muse-color"] .cd-account-client-icon { background:#fff; }
+.cd-account-client-text { flex:1; min-width:0; overflow-wrap:anywhere; }
 .cd-account-client-text strong,.cd-account-client-text small { display:block; }
-.cd-account-client-text strong { font-size:14px; font-weight:600; }
-.cd-account-client-text small { font-size:12px; color:var(--muted-foreground); margin-top:4px; }
-.cd-account-client-action { display:flex; align-items:center; gap:5px; color:var(--gold); font-size:12px; }
-.cd-account-client-details { margin:0 0 14px 51px; }
+.cd-account-client-text strong { font-size:14px; line-height:1.3; font-weight:600; }
+.cd-account-client-text small { font-size:12px; color:var(--muted-foreground); margin-top:3px; line-height:1.4; }
+.cd-account-client-action { flex:none; display:flex; align-items:center; gap:5px; color:var(--neon-blue); font-size:13px; white-space:nowrap; }
+.cd-account-client[data-brand="mcp"] .cd-account-client-action { color:var(--muted-foreground); }
+.cd-account[data-appearance="light"] .cd-account-client-action { color:color-mix(in oklab,var(--neon-blue) 65%,var(--foreground)); }
+.cd-account-client-action svg { flex:none; transition:transform 160ms ease; }
+.cd-account-client[open] .cd-account-client-action svg { transform:rotate(180deg); }
+.cd-account-client-details { margin:0 0 14px 47px; }
 .cd-account-endpoint { display:flex; align-items:center; gap:10px; padding:10px; border-radius:var(--radius-md); border:1px solid var(--border); background:var(--background); }
 .cd-account-endpoint code { flex:1; font-size:12px; color:var(--gold); overflow-wrap:anywhere; }
 .cd-account-notice { display:flex; gap:12px; align-items:flex-start; padding:16px 18px; border:1px solid color-mix(in oklab,var(--gold) 25%,transparent); background:color-mix(in oklab,var(--gold) 7%,var(--card)); border-radius:var(--radius-lg); color:var(--gold); }
@@ -257,14 +271,15 @@
   .cd-account-card { padding:17px; }.cd-account-card-heading { flex-wrap:wrap; }.cd-account-stats,.cd-account-plans { grid-template-columns:minmax(0,1fr); }
   .cd-account-top { height:45px; }.cd-account-session { display:none; }.cd-account-page-heading h1 { font-size:25px; }
   .cd-account-profile { flex-wrap:wrap; }.cd-account-profile>button { width:100%; }.cd-account-client-details { margin-left:0; }
-  .cd-account-client-action { font-size:0; }.cd-account-endpoint { flex-wrap:wrap; }.cd-account-endpoint code { flex-basis:100%; }
+  .cd-account-client-action { font-size:11px; } .cd-account-client summary { gap:8px; } .cd-account-client-icon { width:32px; height:32px; }.cd-account-endpoint { flex-wrap:wrap; }.cd-account-endpoint code { flex-basis:100%; }
 }
 @media(prefers-reduced-motion:reduce){.cd-account * { transition:none!important; }}
 
 /* Client brand assets from the pinned Lobe Icons SVG package. */
-.cd-account-client-icon img { display:block; width:25px; height:25px; object-fit:contain; }
+.cd-account-client-icon img { display:block; width:23px; height:23px; object-fit:contain; }
 .cd-account-client-icon .cd-account-brand-mono { filter:invert(1); }
 .cd-account[data-appearance="light"] .cd-account-client-icon .cd-account-brand-mono { filter:none; }
+.cd-account-client[data-brand="openai"] .cd-account-client-icon img,.cd-account-client[data-brand="claude-color"] .cd-account-client-icon img,.cd-account[data-appearance="light"] .cd-account-client[data-brand="openai"] .cd-account-client-icon img { filter:brightness(0) invert(1); }
 
 /* Commander overview — existing CentralDark tokens, no global overrides. */
 .cd-commander-overview{display:grid;gap:20px;min-width:0}

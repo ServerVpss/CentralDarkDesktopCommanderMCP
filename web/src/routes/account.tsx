@@ -132,7 +132,7 @@ function Devices({ user }: { user: User }) {
     } finally { revokeInFlight.current=false; }
   };
   return <>
-    <Card>
+    <Card className="cd-account-device-panel">
       <div className="cd-account-card-heading"><div><h2>Seus dispositivos</h2><p>Dispositivos vinculados à sua conta CentralDark.</p></div><AccountButton primary onClick={() => setAdding(v => !v)}><Plus/> Adicionar dispositivo</AccountButton></div>
       {adding && <div className="cd-account-instructions" role="region" aria-label="Adicionar dispositivo">
         <h3>Conectar um dispositivo</h3>
@@ -160,17 +160,17 @@ function Devices({ user }: { user: User }) {
         <div className="cd-account-dialog-actions"><Button ref={cancelRevokeButton} type="button" variant="outline" className="cd-account-btn cd-account-btn-outline" onClick={closeRevoke}>Cancelar</Button><Button type="button" variant="destructive" className="cd-account-btn" disabled={busy} onClick={()=>void confirmRevoke()}>{pendingRevoke.deviceId?"Revogar e remover":"Revogar todos"}</Button></div>
       </>}
     </dialog>
-    <Card><div className="cd-account-card-heading"><div><h2>Onde você usa</h2><p>Conecte seus clientes ao mesmo endpoint MCP CentralDark.</p></div></div>
+    <Card className="cd-account-integrations"><div className="cd-account-card-heading"><div><h2>Onde você usa</h2><p>Conecte seus clientes ao mesmo endpoint MCP CentralDark.</p></div></div>
       {[
         ["ChatGPT","openai","Conecte o MCP CentralDark no ChatGPT."],
         ["Hermes","hermesagent","Configure o MCP CentralDark no Gateway do Hermes."],
         ["Claude","claude-color","Use o endpoint no conector MCP do Claude."],
         ["Codex","codex-color","Configure o servidor MCP no Codex."],
-        ["Gemini","mcp","Use a configuração de conector MCP, quando disponível no cliente."],
-        ["Lovable","mcp","Use o endpoint CentralDark em um conector MCP compatível."],
-        ["Muse","mcp","Use o endpoint CentralDark em um conector MCP compatível."],
+        ["Gemini","gemini-color","Use a configuração de conector MCP, quando disponível no cliente."],
+        ["Lovable","lovable-color","Use o endpoint CentralDark em um conector MCP compatível."],
+        ["Muse","muse-color","Use o endpoint CentralDark em um conector MCP compatível."],
         ["Qualquer cliente MCP","mcp","Use clientes compatíveis com MCP remoto e autorização OAuth."],
-      ].map(([name, icon, desc]) => <details className="cd-account-client" key={name}><summary><span className="cd-account-client-icon"><img src={"/icons/clients/"+icon+".svg"} className={icon.endsWith("-color") ? "cd-account-brand-color" : "cd-account-brand-mono"} alt="" aria-hidden="true" width="25" height="25" /></span><span className="cd-account-client-text"><strong>{name}</strong><small>{desc}</small></span><span className="cd-account-client-action">Configurar <ChevronDown size={15}/></span></summary><div className="cd-account-client-details"><p>Use o endereço abaixo e conclua a autorização no cliente. A conexão depende das permissões da sua conta.</p><Endpoint/></div></details>)}
+      ].map(([name, icon, desc]) => <details className="cd-account-client" key={name} data-brand={icon}><summary><span className="cd-account-client-icon"><img src={"/icons/clients/"+icon+".svg"} className={icon.endsWith("-color") ? "cd-account-brand-color" : "cd-account-brand-mono"} alt="" aria-hidden="true" width="25" height="25" /></span><span className="cd-account-client-text"><strong>{name}</strong><small>{desc}</small></span><span className="cd-account-client-action">Configurar <ChevronDown size={15} aria-hidden="true"/></span></summary><div className="cd-account-client-details"><p>Use o endereço abaixo e conclua a autorização no cliente. A conexão depende das permissões da sua conta.</p><Endpoint/></div></details>)}
     </Card>
   </>;
 }
