@@ -5,7 +5,7 @@
 import React from "react";
 import { CommanderOverview } from "@/components/commander-overview";
 import type { User } from "@supabase/supabase-js";
-import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun } from "lucide-react";
+import { Activity, ArrowLeft, ArrowUpRight, BarChart3, Check, ChevronDown, CircleHelp, Copy, CreditCard, KeyRound, LogOut, Menu, Monitor, Moon, Plus, RefreshCw, Settings, ShieldCheck, Sun, X } from "lucide-react";
 import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -42,8 +42,8 @@ function readAppearance(): Appearance {
 function Card({children, className = ""}: {children: React.ReactNode; className?: string}) {
   return <section className={"cd-account-card " + className}>{children}</section>;
 }
-function AccountButton({children, onClick, disabled, primary = false}: {children: React.ReactNode; onClick?: () => void; disabled?: boolean; primary?: boolean}) {
-  return <Button type="button" variant={primary ? "default" : "outline"} disabled={disabled} onClick={onClick} className={"cd-account-btn " + (primary ? "cd-account-btn-primary" : "cd-account-btn-outline")}>{children}</Button>;
+function AccountButton({children, onClick, disabled, primary = false, className = ""}: {children: React.ReactNode; onClick?: () => void; disabled?: boolean; primary?: boolean; className?: string}) {
+  return <Button type="button" variant={primary ? "default" : "outline"} disabled={disabled} onClick={onClick} className={"cd-account-btn " + (primary ? "cd-account-btn-primary" : "cd-account-btn-outline") + " " + className}>{children}</Button>;
 }
 function Endpoint() {
   const [copied, setCopied] = React.useState(false);
@@ -132,24 +132,24 @@ function Devices({ user }: { user: User }) {
     } finally { revokeInFlight.current=false; }
   };
   return <>
-    <Card className="cd-account-device-panel">
-      <div className="cd-account-card-heading"><div><h2>Seus dispositivos</h2><p>Dispositivos vinculados à sua conta CentralDark.</p></div><AccountButton primary onClick={() => setAdding(v => !v)}><Plus/> Adicionar dispositivo</AccountButton></div>
+    <div className="cd-account-device-add"><AccountButton primary onClick={() => setAdding(v => !v)}><Plus/> Adicionar dispositivo</AccountButton></div>
       {adding && <div className="cd-account-instructions" role="region" aria-label="Adicionar dispositivo">
         <h3>Conectar um dispositivo</h3>
         <ol><li>Abra o Segredo GSM Server — Agente Remoto no computador.</li><li>Entre com a sua conta CentralDark.</li><li>Inicie o pareamento e confirme a solicitação apresentada pelo cliente.</li></ol>
         <p>Para reconectar, inicie um novo pareamento no dispositivo. O registro anterior não será revogado automaticamente. O pareamento não substitui a autorização de execução remota.</p>
         <AccountButton onClick={() => setAdding(false)}>Fechar</AccountButton>
       </div>}
-      <div className="cd-account-card-heading mt-4"><h3 ref={devicesHeading} tabIndex={-1}>Dispositivos da conta</h3><div className="flex flex-wrap gap-2"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
+    <Card className="cd-account-device-panel">
+      <div className="cd-account-device-heading"><h2 ref={devicesHeading} tabIndex={-1}>Seus dispositivos</h2><div className="cd-account-device-controls"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton className="cd-account-device-danger" disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
-      {presence && <p role="status" className="cd-account-muted text-sm">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
+      {presence && <p role="status" className="cd-account-device-summary">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
       {devices === null ? <p className="cd-account-muted">{busy ? "Consultando servidor…" : "Estado desconhecido (UNKNOWN). Nenhum dispositivo foi presumido offline."}</p>
       : devices.length === 0 ? <div className="cd-account-empty"><Monitor size={27}/><h3>Nenhum dispositivo vinculado</h3><p>Adicione um dispositivo para começar.</p></div>
-      : presence!.devices.map(device => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-4" key={device.device_id}>
-        <div className="min-w-0"><strong className="break-all">{presence!.labelFor(device)}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
-        <div className="flex flex-wrap items-center gap-2"><span data-status={device.status} className={"cd-account-device-status " + (device.status === "online" ? "text-emerald-400" : "cd-account-muted")}><span className="cd-account-status-dot" aria-hidden="true"/>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
+      : presence!.devices.map(device => <div className="cd-account-device-row" key={device.device_id}>
+        <div className="cd-account-device-identity"><span className="cd-account-device-name" data-status={device.status}><span className="cd-account-status-dot" aria-hidden="true"/><strong>{presence!.labelFor(device)}</strong></span><p className="cd-account-muted">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
+        <div className="cd-account-device-actions"><span data-status={device.status} className="cd-account-device-status">{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
         {device.status !== "online" && <AccountButton disabled={busy} onClick={() => setAdding(true)}>Reconectar</AccountButton>}
-        <AccountButton disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover vínculo"}</AccountButton></div>
+        <AccountButton className="cd-account-device-danger" disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover vínculo"}</AccountButton></div>
       </div>)}
     </Card>
     <dialog ref={revokeDialog} data-centraldark-pending-action={busy?"true":undefined} className="cd-account-dialog cd-account-card" aria-labelledby="cd-revoke-title" aria-describedby="cd-revoke-description" onCancel={event=>{event.preventDefault();closeRevoke();}} onClose={()=>setPendingRevoke(null)}>
@@ -284,6 +284,9 @@ function Administration({ user }: { user: User }) {
 
 export default function Account() {
   const [section,setSection] = React.useState<Section>(currentSection);
+  const [navOpen,setNavOpen] = React.useState(false);
+  const sidebar = React.useRef<HTMLElement>(null);
+  const menuButton = React.useRef<HTMLButtonElement>(null);
   const [appearance,setAppearance] = React.useState<Appearance>(readAppearance);
   const [user,setUser] = React.useState<User|null>(null);
   const [state,setState] = React.useState<"loading"|"ready"|"signed-out"|"error">("loading");
@@ -330,10 +333,21 @@ export default function Account() {
     return ()=>{++generation.current;data.subscription.unsubscribe();};
   },[verify]);
   React.useEffect(()=>{
-    const change=()=>setSection(currentSection());
+    const change=()=>{setSection(currentSection());setNavOpen(false);};
     window.addEventListener("hashchange",change);
     return ()=>window.removeEventListener("hashchange",change);
   },[]);
+  React.useEffect(()=>{
+    if(!navOpen) return;
+    const closeOutside=(event:PointerEvent)=>{if(event.target instanceof Node && !sidebar.current?.contains(event.target)) setNavOpen(false);};
+    const closeOnEscape=(event:KeyboardEvent)=>{if(event.key==="Escape"){setNavOpen(false);menuButton.current?.focus();}};
+    const media=window.matchMedia("(max-width:850px)");
+    const closeOnDesktop=()=>{if(!media.matches)setNavOpen(false);};
+    document.addEventListener("pointerdown",closeOutside);
+    document.addEventListener("keydown",closeOnEscape);
+    media.addEventListener("change",closeOnDesktop);
+    return ()=>{document.removeEventListener("pointerdown",closeOutside);document.removeEventListener("keydown",closeOnEscape);media.removeEventListener("change",closeOnDesktop);};
+  },[navOpen]);
   React.useEffect(()=>{try{localStorage.setItem("centraldark.commander.account.appearance",appearance);}catch{}},[appearance]);
   const signOut=async()=>{
     setBusy(true);setError("");
@@ -348,9 +362,10 @@ export default function Account() {
   const isAdmin = adminUserId === user.id;
   const [title,description] = sectionTitles[section];
   return <div className="cd-account" data-appearance={appearance}>
-    <aside className="cd-account-sidebar">
+    <aside className="cd-account-sidebar" ref={sidebar} data-nav-open={navOpen}>
       <a className="cd-account-brand" href="/conta"><CentralDarkEyeFrame/><div><strong>CENTRALDARK</strong><small>Commander MCP</small></div></a>
-      <nav aria-label="Minha conta" className="cd-account-nav">{items.map(({id,label,icon:Icon})=><a key={id} href={"/conta#"+id} aria-current={id===section?"page":undefined}><Icon size={18}/><span>{label}</span></a>)}{isAdmin && <a href="/conta#administracao" aria-current={section === "administracao" ? "page" : undefined}><ShieldCheck size={18}/><span>Administração</span></a>}</nav>
+      <button type="button" className="cd-account-mobile-menu" ref={menuButton} aria-expanded={navOpen} aria-controls="cd-account-navigation" aria-label={navOpen?"Fechar menu":"Abrir menu"} onClick={()=>setNavOpen(v=>!v)}>{navOpen?<X size={20}/>:<Menu size={20}/>}</button>
+      <nav aria-label="Minha conta" id="cd-account-navigation" className="cd-account-nav">{items.map(({id,label,icon:Icon})=><a key={id} href={"/conta#"+id} onClick={()=>setNavOpen(false)} aria-current={id===section?"page":undefined}><Icon size={18}/><span>{label}</span></a>)}{isAdmin && <a href="/conta#administracao" onClick={()=>setNavOpen(false)} aria-current={section === "administracao" ? "page" : undefined}><ShieldCheck size={18}/><span>Administração</span></a>}</nav>
       <div className="cd-account-sidebar-bottom"><div className="cd-account-quota"><div><strong>Chamadas de ferramentas</strong><span>—</span></div><div className="cd-account-track"><span/></div><p>Consumo e limite: UNKNOWN (fonte não homologada).</p><a href="/conta#planos" className="cd-account-plan-link">Consultar planos <ArrowUpRight size={15}/></a></div><div className="cd-account-sidebar-profile"><span className="cd-account-avatar">{(user.email||"CD").slice(0,2).toUpperCase()}</span><div><strong title={user.email||"Conta CentralDark"}>{user.email||"Conta CentralDark"}</strong><small><ShieldCheck size={12}/> Sessão autenticada</small></div></div><a className="cd-account-back" href="/"><ArrowLeft size={15}/> Voltar ao site</a></div>
     </aside>
     <main className="cd-account-main" id="account-main">
