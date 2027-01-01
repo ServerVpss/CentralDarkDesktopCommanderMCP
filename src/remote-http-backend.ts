@@ -5,7 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { CommanderResourceOAuth, type ExactToolsetOptions } from './commander-resource-oauth.js';
 import {CommanderExactPublicTools} from './commander-exact-public-tools.js';
 import {createSupabaseExactToolAdapter} from './commander-supabase-exact-tool-adapter.js';
-import {createNativeReadiness} from "./commander-native-readiness.js";
+import {createNativeReadiness,linuxHeadlessSnapshot} from "./commander-native-readiness.js";
 import {handleNativeToolRoutes} from "./commander-native-tool-routes.js";
 import { PublicCommanderMcpTransport, createSupabaseCommanderMcpQueue } from './mcp-public-transport.js';
 import { COMMANDER_PLAN_ROUTES, handleCommanderPlanRoute } from './commander-metering-admin.js';
@@ -37,6 +37,21 @@ type PendingDevice = {
     exchanging?: boolean;
 };
 
+type HeadlessPair = {
+    id: string;
+    deviceCode: string;
+    code: string;
+    name: string;
+    expiresAt: number;
+    nextPollAt: number;
+    attempts: number;
+    approving: boolean;
+    approved?: {
+        owner: string; session: string; device: string; access: string; refresh: string;
+        mode: 'lease' | 'persistent'; expiresAt: string;
+    };
+};
+
 type BackendOptions = {
     fetchImpl?: typeof fetch;
     now?: () => number;
@@ -48,6 +63,8 @@ type BackendOptions = {
     exactToolsets?: ExactToolsetOptions;
     exactReadiness?: Parameters<typeof createSupabaseExactToolAdapter>[1];
     nativeMotorManifestSha256?:string;
+    headlessMotorManifestSha256?:string;
+    headlessPairingEnabled?:boolean;
 };
 
 function json(res: ServerResponse, status: number, body: unknown): void {
@@ -117,10 +134,13 @@ export class RemoteHttpBackend {
     private readonly serviceRoleKey: string;
     private readonly clientId: string;
     private readonly pending = new Map<string, PendingDevice>();
+    private readonly headlessPairs = new Map<string, HeadlessPair>();
     private readonly admin: SupabaseClient | null;
     private readonly resourceOAuth: CommanderResourceOAuth;
     private readonly publicMcp: PublicCommanderMcpTransport | null;
     private readonly exactNativeEnabled:boolean;
+    private readonly headlessPairingEnabled:boolean;
+    private readonly headlessReleasePin?:string;
 
     constructor(options: BackendOptions = {}) {
         this.fetchImpl = options.fetchImpl ?? fetch;
@@ -131,11 +151,14 @@ export class RemoteHttpBackend {
         this.serviceRoleKey = options.serviceRoleKey ?? process.env.SERVICE_ROLE_KEY
             ?? (() => { try { return readFileSync('/run/secrets/commandermcp_service_role_key', 'utf8').trim(); } catch { return ''; } })();
         this.clientId = options.clientId ?? CLIENT_ID;
+        this.headlessPairingEnabled = options.headlessPairingEnabled ?? process.env.CENTRALDARK_HEADLESS_PAIRING_ENABLED === 'true';
+        const linuxPin=options.headlessMotorManifestSha256??process.env.CENTRALDARK_HEADLESS_MOTOR_MANIFEST_SHA256;
+        if(this.headlessPairingEnabled&&linuxPin&&/^[a-f0-9]{64}$/.test(linuxPin))this.headlessReleasePin=linuxPin;
         this.admin = this.serviceRoleKey ? createClient(this.supabaseUrl, this.serviceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false },
         }) : null;
         const releasePin=options.nativeMotorManifestSha256??process.env.CENTRALDARK_NATIVE_MOTOR_MANIFEST_SHA256;
-        const pinnedNative=this.admin&&releasePin?createNativeReadiness(this.admin,releasePin,this.now):undefined;
+        const pinnedNative=this.admin&&(releasePin||this.headlessReleasePin)?createNativeReadiness(this.admin,releasePin??'',this.now,this.headlessReleasePin):undefined;
         const explicit=!!options.exactReadiness&&!!options.exactToolsets;
         const exactToolsets:ExactToolsetOptions|undefined=explicit?options.exactToolsets:pinnedNative?.exactToolsets;
         const exactReadiness=explicit?options.exactReadiness:pinnedNative?.exactReadiness;
@@ -144,7 +167,7 @@ export class RemoteHttpBackend {
         this.resourceOAuth = new CommanderResourceOAuth({ admin: this.admin, publicOrigin: this.publicOrigin, exactToolsets:exactEnabled?exactToolsets:undefined,
             supabaseUrl: this.supabaseUrl, publishableKey: this.publishableKey, upstreamClientId: this.clientId, fetchImpl: this.fetchImpl, now: this.now });
         this.publicMcp = this.admin && this.publishableKey ? new PublicCommanderMcpTransport({
-            authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin),
+            authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin,!!this.headlessReleasePin),
             resource: this.resourceOAuth.resource,
             exactTools: exactEnabled ? new CommanderExactPublicTools({authenticate:token=>this.resourceOAuth.authenticate(token),...createSupabaseExactToolAdapter(this.admin,exactReadiness)}) : undefined,
             stepUpAvailable: exactEnabled&&exactToolsets ? async p=>{const set=await exactToolsets.resolvePolicySet({ownerId:p.ownerId,sessionId:p.sessionId,deviceId:p.deviceId,upstreamClientId:this.clientId});return Array.isArray(set)&&set.length>0;} : undefined,
@@ -154,6 +177,79 @@ export class RemoteHttpBackend {
     private prune(): void {
         const now = this.now();
         for (const [key, value] of this.pending) if (value.expiresAt <= now) this.pending.delete(key);
+        for (const [key, value] of this.headlessPairs) if (value.expiresAt <= now) this.headlessPairs.delete(key);
+    }
+
+    // Browser authorization and device credential delivery are separate. The
+    // unauthenticated device never receives the owner's Supabase credential.
+    private async handleHeadlessPair(req: IncomingMessage, res: ServerResponse, path: string): Promise<void> {
+        if (req.method !== 'POST') return json(res, 405, {error:'method_not_allowed'});
+        const admin = this.admin;
+        if (!this.headlessPairingEnabled || !admin || !this.publicMcp)
+            return json(res, 503, {error:'headless_pairing_unavailable'});
+        const body = await readBody(req, 2048).catch(() => null);
+        if (!body) return json(res, 400, {error:'invalid_request'});
+        const now = this.now();
+        if (path === '/device/headless/code') {
+            const name = typeof body.device_name === 'string' ? body.device_name.trim() : '';
+            if (!name || name.length > 160 || /[\u0000-\u001f\u007f]/.test(name))
+                return json(res, 400, {error:'invalid_device_name'});
+            if (this.headlessPairs.size >= MAX_PENDING) return json(res, 429, {error:'slow_down'});
+            const pair: HeadlessPair = {
+                id:randomUUID(), deviceCode:randomBytes(32).toString('base64url'), code:makeUserCode(),
+                name, expiresAt:now+PAIR_TTL_MS, nextPollAt:now+2000, attempts:0, approving:false,
+            };
+            this.headlessPairs.set(pair.id, pair);
+            const uri = new URL('/mcp-autorizar', this.publicOrigin);
+            uri.searchParams.set('headless_pair', pair.id);
+            return json(res, 200, {pair_id:pair.id, device_code:pair.deviceCode, user_code:pair.code,
+                verification_uri:uri.href, expires_in:PAIR_TTL_MS/1000, interval:2});
+        }
+        const pair = typeof body.pair_id === 'string' ? this.headlessPairs.get(body.pair_id) : undefined;
+        if (path === '/device/headless/token') {
+            if (!pair || body.device_code !== pair.deviceCode || pair.expiresAt <= now)
+                return json(res, 400, {error:'expired_token'});
+            if (now < pair.nextPollAt) return json(res, 400, {error:'slow_down'});
+            pair.nextPollAt = now + 2000;
+            const grant = pair.approved;
+            if (!grant) return json(res, 400, {error:'authorization_pending'});
+            const identity = await admin.rpc('mcp_commander_native_device_identity', {p_access_digest:digest(grant.access)});
+            if (identity.error || identity.data?.device_id !== grant.device ||
+                identity.data?.user_id !== grant.owner || identity.data?.session_id !== grant.session ||
+                identity.data?.executor_kind !== 'linux-headless')
+                return json(res, 403, {error:'access_denied'});
+            return json(res, 200, {token_type:'Bearer',access_token:grant.access,refresh_token:grant.refresh,
+                device_id:grant.device,owner_user_id:grant.owner,binding_mode:grant.mode,token_expires_at:grant.expiresAt});
+        }
+
+        const bearer = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+        const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+        if (!owner) return json(res, 401, {error:'unauthorized'});
+        if (!pair || pair.expiresAt <= this.now() || pair.attempts >= 5)
+            return json(res, 403, {error:'access_denied'});
+        if (path === '/device/headless/inspect') return json(res, 200, {device_name:pair.name});
+        const mode = body.binding_mode;
+        if (mode !== 'lease' && mode !== 'persistent') return json(res, 400, {error:'invalid_binding_mode'});
+        if (pair.approving || pair.approved) return json(res, 409, {error:'already_submitted'});
+        pair.attempts++;
+        if (body.user_code !== pair.code) return json(res, 403, {error:'invalid_user_code'});
+        pair.approving = true;
+        // Same owner/session checks, restricted initial grant and revocation
+        // rules as native pairing. No new credential store or privilege tier.
+        const proof = {p_user:owner.sub,p_session:owner.session_id,p_pair:pair.id,p_secret_digest:digest(pair.deviceCode)};
+        const start = await admin.rpc('mcp_commander_native_pair_start', {...proof,p_name:pair.name,
+            p_code_digest:digest(pair.code),p_expires:new Date(pair.expiresAt).toISOString()});
+        if (start.error || start.data !== pair.id) return json(res, 403, {error:'pairing_denied'});
+        const access = randomBytes(32).toString('base64url');
+        const refresh = randomBytes(32).toString('base64url');
+        const approval = await admin.rpc('mcp_commander_headless_pair_approve', {...proof,
+            p_binding_mode:mode,p_code_digest:digest(pair.code),p_device:randomUUID(),
+            p_access_digest:digest(access),p_refresh_digest:digest(refresh)});
+        const data = approval.data;
+        if (approval.error || !data?.ok || data.owner_binding !== 'matched' || !uuid.test(data.device_id || '') ||
+            !Number.isFinite(Date.parse(data.token_expires_at))) return json(res, 403, {error:'pairing_denied'});
+        pair.approved = {owner:owner.sub,session:owner.session_id,device:data.device_id,access,refresh,mode,expiresAt:data.token_expires_at};
+        return json(res, 200, {ok:true,device_id:data.device_id});
     }
 
     private async bindDevice(item: PendingDevice): Promise<void> {
@@ -322,8 +418,10 @@ export class RemoteHttpBackend {
         }
         if (req.method === 'GET' && url.pathname === '/api/mcp-info') {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
-            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: !this.publicMcp, deviceQueue: true });
+            return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: !this.publicMcp, deviceQueue: true, ...(this.publicMcp && this.headlessPairingEnabled ? {headlessPairing:true} : {}) });
         }
+        if (['/device/headless/code','/device/headless/token','/device/headless/inspect','/device/headless/approve'].includes(url.pathname))
+            return this.handleHeadlessPair(req,res,url.pathname);
         // Commercial plan metadata routes remain separate from technical tool grants.
         if (Object.prototype.hasOwnProperty.call(COMMANDER_PLAN_ROUTES,url.pathname)) {
             const methods:readonly string[]=COMMANDER_PLAN_ROUTES[url.pathname as keyof typeof COMMANDER_PLAN_ROUTES];
@@ -565,10 +663,14 @@ export class RemoteHttpBackend {
             const caps=body.capabilities && typeof body.capabilities==='object' && !Array.isArray(body.capabilities)?body.capabilities as Record<string,unknown>:{};
             // Only a verified local motor and registered native queue loop may advertise availability.
             // That is not proof a remote call has actually executed.
-            const ready=caps.runtime==='tauri-rust' && caps.motor_handshake_verified===true &&
+            const linux=identity.executor_kind==='linux-headless';
+            // Linux cannot borrow a Windows readiness claim. The trusted pairing
+            // record decides the platform, and the release pin is server-owned.
+            const ready=linux ? !!linuxHeadlessSnapshot(caps,identity.session_id,this.headlessReleasePin) :
+                caps.runtime==='tauri-rust' && caps.motor_handshake_verified===true &&
                 caps.tools_list_verified===true && caps.queue_consumer_ready===true &&
                 caps.granted_tool==='list_processes';
-            const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:ready,p_capabilities:caps});
+            const r=await this.admin.rpc('mcp_commander_heartbeat',{...args,p_ready:ready,p_capabilities:linux&&!ready?{runtime:'node-linux-headless'}:caps});
             return r.error||r.data!==true?json(res,403,{ok:false,error:'heartbeat_denied'}):json(res,200,{ok:true,device_id:identity.device_id,native_session_id:identity.session_id,owner_binding:'matched',queue_ready:ready,execution_ready:false});
         }
         if (req.method === 'POST' && url.pathname === '/authorize')

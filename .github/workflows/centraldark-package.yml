@@ -56,3 +56,27 @@ jobs:
       - run: npm run build
       - run: node --test centraldark/test/*.test.mjs
       - run: node centraldark/cli.mjs remote --help
+      - name: Verify Linux installer and signed package
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/remote/install-centraldark-linux.sh
+          bash -n scripts/remote/build-centraldark-linux-release.sh
+          stage="$(mktemp -d)"
+          trap 'rm -rf -- "$stage"' EXIT
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$stage/test.pem" 2>/dev/null
+          openssl pkey -in "$stage/test.pem" -pubout -out "$stage/test.pub.pem"
+          version="$(node -p "require('./package.json').version")"
+          bash scripts/remote/build-centraldark-linux-release.sh --version "$version" \
+            --signing-key "$stage/test.pem" --trusted-public-key "$stage/test.pub.pem" --output "$stage/bundle"
+          bash -n "$stage/bundle/install.sh"
+          bash "$stage/bundle/install.sh" --help
+          bundle="centraldark-linux-device-$version.tar.gz"
+          cd "$stage/bundle"
+          sha256sum --check "$bundle.sha256"
+          openssl dgst -sha256 -verify "$stage/test.pub.pem" -signature "$bundle.sha256.sig" "$bundle.sha256"
+          printf '\n' >> "$bundle.sha256"
+          if openssl dgst -sha256 -verify "$stage/test.pub.pem" -signature "$bundle.sha256.sig" "$bundle.sha256"; then
+            echo 'Modified manifest was accepted' >&2
+            exit 1
+          fi

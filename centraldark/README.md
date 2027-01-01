@@ -38,6 +38,21 @@ O Supabase Auth da aplicação web permanece no projeto existente. Não há cred
 
 ## Prova de pareamento
 
+### Pareamento headless Linux em bancada
+
+O cliente existente usa o nome do host e exibe o link de consentimento e o código no terminal. A conta CentralDark é autenticada no navegador. A aprovação reaproveita as funções de vínculo do Supabase e só o processo que mantém o código secreto de dispositivo pode recolher a credencial. O fluxo está atrás de CENTRALDARK_HEADLESS_PAIRING_ENABLED e a descoberta anuncia headlessPairing somente quando o recurso está habilitado.
+
+- node centraldark/cli.mjs remote --check verifica a descoberta de produção no Linux.
+- node centraldark/cli.mjs remote --enroll faz a autorização assistida e sai após confirmar o heartbeat.
+- node centraldark/cli.mjs remote --resume usa a sessão já salva. Se for necessário parear novamente, retorna 78 sem gerar outro link. Esse será o modo do serviço persistente.
+
+Os quatro POSTs sob `/device/headless/` são `code`, `inspect`, `approve` e `token`. Encaminhe apenas esses caminhos no proxy existente, junto do consentimento em `/mcp-autorizar`. O vínculo inicial conserva as permissões do pareamento nativo. O servidor só anuncia prontidão de execução Linux para uma credencial marcada pelo pareamento, com a sessão do dispositivo e a impressão SHA-256 de `dist/commander-tool-manifest.json` configurada em `CENTRALDARK_HEADLESS_MOTOR_MANIFEST_SHA256`. O opt-in `CENTRALDARK_HEADLESS_PAIRING_ENABLED` fica desligado por padrão.
+
+- A prova piloto usa `list_processes`, a primeira linha de `/etc/hostname` e `start_process` com o comando fixo `hostname`. O dono concede o conjunto exato e confirma localmente na VPS, como o usuário do serviço, com o comando registrado pelo agente. Cada execução de `hostname` exige autorização local vinculada à reserva e de uso único.
+- O empacotador `scripts/remote/build-centraldark-linux-release.sh` exige uma versão e as chaves PEM de distribuição já aprovadas. Ele assina o manifesto SHA-256 e gera `install.sh` com a chave pública embutida. O instalador verifica a assinatura e o pacote antes de instalar as dependências pelo lockfile.
+- O instalador pressupõe Node.js 22.12+ e npm disponíveis. O padrão é serviço systemd do usuário. `--user-systemd` registra no systemd do sistema com autorização administrativa, mas executa sob o usuário atual. `--root` executa como root e exige escolha explícita. O instalador só habilita serviço com vínculo persistente confirmado.
+- A publicação de `/install.sh` e a retirada do acesso anterior dependem dos três recibos reais na Contabo pelo Commander próprio. Os testes de bancada não substituem essa etapa.
+
 Backend proposto no PR https://github.com/ServerVpss/CentralDark/pull/2191. Após deploy coordenado e feature flag habilitada, use `npm run start:centraldark -- remote --pair-test`. A CLI abre somente a tela do domínio MCP, preenche o código exibido no terminal para conferência e clique explícito do administrador autenticado no Supabase, recebe uma sessão opaca exclusiva de cinco minutos, confirma via API e revoga. Não salva credenciais e não marca o dispositivo online. Não há chamadas de ferramenta. Falha na revogação é reportada como pendência. CI usa fixtures, não prova o login real.
 
 ## Cliente manual — confirmação de resultado

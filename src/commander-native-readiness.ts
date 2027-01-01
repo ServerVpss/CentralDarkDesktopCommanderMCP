@@ -44,20 +44,52 @@ type Principal=Context&{grantId:string;clientId:string;resource:string;scopes:st
 type Row={name:string;policyDigest:string;schemaDigest:string;guard:string;effect:string};
 type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
 type Snapshot={policies:Map<string,Policy>;proofs:unknown[]};
+const linuxTools = new Set(['read_file','list_processes','start_process']);
+
+export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin?:string):Snapshot|null {
+ if(!releasePin||!HEX.test(releasePin)||!UUID.test(sessionId)||!object(caps)||
+  caps.runtime!=='node-linux-headless'||caps.motor_handshake_verified!==true||
+  caps.tools_list_verified!==true||caps.queue_consumer_ready!==true) return null;
+ const native=caps.exact_native;
+ if(!object(native)||native.protocol!=='centraldark-native-tools-v1'||native.channel_verified!==true||
+    native.motor_manifest_sha256!==releasePin||native.native_session_id!==sessionId||
+    typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||
+    !Array.isArray(native.policies)||native.policies.length!==linuxTools.size||
+    !Array.isArray(native.proofs)||native.proofs.length>24) return null;
+ const policies=new Map<string,Policy>();
+ for(const p of native.policies){
+  if(!object(p)||typeof p.tool!=='string'||!linuxTools.has(p.tool)||policies.has(p.tool)||
+    !Array.isArray(p.authorized_roots)||p.authorized_roots.length!==0||!object(p.constraints)||
+    Object.keys(p.constraints).length!==2||p.constraints.access_boundary!=='native_local_machine'||
+    typeof p.constraints.native_policy_digest!=='string'||!HEX.test(p.constraints.native_policy_digest)) return null;
+  const def=defs.get(p.tool);
+  if(!def||p.schema_digest!==def.schemaDigest||p.guard!==def.guard)return null;
+  policies.set(p.tool,{tool:p.tool,authorized_roots:[],
+    constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest}});
+ }
+ return {policies,proofs:native.proofs};
+}
 
 /** One verified installed motor release and one paired native channel. This is
  * not a new policy owner: it reads the existing device heartbeat and exact grant
  * digest. Never enable from the public caller, browser, or a static tool list. */
-export function createNativeReadiness(admin:Pick<SupabaseClient,'from'>,releasePin:string,now=Date.now){
- if(!HEX.test(releasePin))return undefined;
+export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,releasePin:string,now=Date.now,headlessPin?:string){
+ if(!HEX.test(releasePin)&&(!headlessPin||!HEX.test(headlessPin)))return undefined;
  const effectPin='90c10d20bcd14f98ca6bd7c934773b890f0e4e335bbe6d81bc72bd404475953e';
  const visualPin='f3b90cc1e2a73dd8029c8c4e9322ffca6fa6a404a5c4be1265b3bf4d54ea03ba',legacyPin='bd500c9619d2a0bd032981dbcac2b6efbfb744d177dd75d7edc9fa3dc3e81e2f';
  async function snapshot(c:Context):Promise<Snapshot|null>{
   if(!UUID.test(c.ownerId)||!UUID.test(c.deviceId)||!UUID.test(c.sessionId))return null;
-  const r=await admin.from('mcp_devices').select('id,user_id,bound_session_id,status,last_seen,revoked_at,capabilities').eq('id',c.deviceId).eq('user_id',c.ownerId).eq('status','online').is('revoked_at',null).maybeSingle();
+  const columns='id,user_id,bound_session_id,status,last_seen,revoked_at,capabilities';
+  const r=await admin.from('mcp_devices').select(columns).eq('id',c.deviceId).eq('user_id',c.ownerId).eq('status','online').is('revoked_at',null).maybeSingle();
   const d=r.data;if(r.error||!d||d.id!==c.deviceId||d.user_id!==c.ownerId||d.status!=='online'||d.revoked_at!==null)return null;
   const seen=Date.parse(d.last_seen),caps=d.capabilities;
-  if(!Number.isFinite(seen)||seen>now()||now()-seen>=90000||!object(caps)||caps.runtime!=='tauri-rust'||caps.motor_handshake_verified!==true||caps.tools_list_verified!==true||caps.queue_consumer_ready!==true)return null;
+  if(!Number.isFinite(seen)||seen>now()||now()-seen>=90000||!object(caps))return null;
+  if(headlessPin){
+   const executor=await admin.rpc('mcp_commander_device_executor_kind',{p_user:c.ownerId,p_device:c.deviceId});
+   if(executor.error)return null;
+   if(executor.data==='linux-headless')return linuxHeadlessSnapshot(caps,d.bound_session_id,headlessPin);
+  }
+  if(caps.runtime!=='tauri-rust'||caps.motor_handshake_verified!==true||caps.tools_list_verified!==true||caps.queue_consumer_ready!==true)return null;
   const native=caps.exact_native;
   if(!object(native)||native.protocol!=='centraldark-native-tools-v1'||(![legacyPin,visualPin,effectPin].includes(releasePin)||(native.motor_manifest_sha256!==releasePin&&!(releasePin===effectPin&&[visualPin,legacyPin].includes(String(native.motor_manifest_sha256)))&&!(releasePin===visualPin&&native.motor_manifest_sha256===legacyPin)))||native.channel_verified!==true||typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||native.native_session_id!==d.bound_session_id||!Array.isArray(native.policies)||native.policies.length<1||native.policies.length>(native.motor_manifest_sha256===effectPin?31:native.motor_manifest_sha256===visualPin?28:24)||!Array.isArray(native.proofs)||native.proofs.length>(native.motor_manifest_sha256===effectPin?248:native.motor_manifest_sha256===visualPin?224:192))return null;
   const policies=new Map<string,Policy>();

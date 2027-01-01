@@ -16,6 +16,11 @@ export function safePairingPath(value: string): string | null {
   if (!value.startsWith("/mcp-autorizar?") || value.length > 8192) return null;
   const url = new URL(value, "https://mcp.centralldark.com");
   if (url.origin !== "https://mcp.centralldark.com" || url.pathname !== "/mcp-autorizar") return null;
+  if (url.searchParams.has("headless_pair")) {
+    const id = url.searchParams.get("headless_pair") || "";
+    return !url.hash && PAIR_ID.test(id) && [...url.searchParams].length === 1
+      ? "/mcp-autorizar?headless_pair=" + id : null;
+  }
   // Native GoTrue OAuth resumes solely by its opaque authorization identifier.
   // Never preserve a token, fragment, code, redirect URI, or mixed legacy request.
   if (url.searchParams.has("authorization_id")) {

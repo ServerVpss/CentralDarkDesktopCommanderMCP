@@ -7,6 +7,13 @@ test("não preserva tokens nem parâmetros desconhecidos",()=>assert.equal(safeP
 
 const request = "/mcp-autorizar?client_id=centraldark.remote-bridge&scope=mcp&pair_id=00000000-0000-4000-8000-000000000001&pair_nonce="+"N".repeat(32);
 const fragment = "#pair_code=ABCD-1234";
+test("login retoma apenas o ID público do pareamento headless",()=>{
+  const path="/mcp-autorizar?headless_pair=00000000-0000-4000-8000-000000000001";
+  assert.equal(safePairingPath(path),path);
+  for (const suffix of ["&access_token=abc","&headless_pair=duplicate","#pair_code=ABCD-1234","&client_id=other"]) {
+    assert.equal(safePairingPath(path+suffix),null);
+  }
+});
 test("prefill somente pelo fragmento da solicitação Bridge válida",()=>{
   const url = new URL(request+fragment,"https://mcp.centralldark.com");
   assert.equal(pairingCodeFromFragment(url.searchParams,url.hash),"ABCD-1234");

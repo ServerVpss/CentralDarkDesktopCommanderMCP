@@ -1,12 +1,13 @@
 // Persistente e somente no dispositivo: pareamento aprovado pelo dono,
  // token guardado em arquivo local restrito e heartbeat no Gateway existente.
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
-import { homedir } from "node:os";
+import { homedir, hostname } from "node:os";
 import { basename, dirname, join, resolve, win32 } from "node:path";
 import { SERVER_ORIGIN, checkRemoteConfig } from "./remote-config.mjs";
 import { validateConsentLocation } from "./pairing-test.mjs";
+import { createLinuxExactExecutor } from "./linux-exact-executor.mjs";
 
 // #OBSERVACOES# @owner: cliente manual | @doc_ref: centraldark/README.md
 // @last_updated: 2026-12-18T21:16:02Z | @implementado: proteção e anúncio local restrito do Notepad.
@@ -67,17 +68,30 @@ export function fileStorage(file = defaultSessionFile()) {
     load() {
       try {
         if (!existsSync(file)) return null;
-        const data = JSON.parse(readFileSync(file, "utf8"));
+        let content;
+        if (process.platform === "linux") {
+          const fd = openSync(file,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+          try {
+            const stat = fstatSync(fd);
+            if (!stat.isFile() || stat.uid !== process.getuid() || stat.nlink !== 1 ||
+                (stat.mode & 0o777) !== 0o600 || stat.size > 524288) return null;
+            content = readFileSync(fd,"utf8");
+          } finally { closeSync(fd); }
+        } else content = readFileSync(file,"utf8");
+        const data = JSON.parse(content);
         return data && typeof data === "object" && uuid.test(data.device_id || "") && opaque.test(data.token || "") ? data : null;
       } catch { return null; }
     },
     save(data) {
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      const tmp = file + ".tmp";
-      writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
-      try { chmodSync(tmp, 0o600); } catch {}
-      renameSync(tmp, file);
-      try { chmodSync(file, 0o600); } catch {}
+      const tmp = file + "." + randomUUID() + ".tmp";
+      writeFileSync(tmp, JSON.stringify(data, null, 2) + "\n", {encoding:"utf8",mode:0o600,flag:"wx"});
+      try {
+        chmodSync(tmp,0o600);
+        renameSync(tmp,file);
+      } finally {
+        if (existsSync(tmp)) try { unlinkSync(tmp); } catch {}
+      }
     },
   };
 }
@@ -95,6 +109,44 @@ async function json(response, label) {
   try { return await response.json(); } catch { throw new Error(label + ": resposta inválida."); }
 }
 
+export async function pairHeadless({ fetchImpl, notify, delay, monotonicNow, deviceName, aborted }) {
+  const pair = await json(await post(fetchImpl, "/device/headless/code", { device_name: deviceName }), "Não foi possível iniciar o pareamento Linux");
+  const consent = new URL(pair.verification_uri);
+  if (!uuid.test(pair.pair_id || "") || !opaque.test(pair.device_code || "") ||
+      !codePattern.test(pair.user_code || "") || !Number.isInteger(pair.interval) || pair.interval < 2 ||
+      !Number.isInteger(pair.expires_in) || pair.expires_in < 1 || pair.expires_in > 180 ||
+      consent.origin !== SERVER_ORIGIN || consent.pathname !== "/mcp-autorizar" ||
+      consent.username || consent.password || consent.hash ||
+      consent.search !== "?headless_pair=" + pair.pair_id) {
+    throw new Error("Solicitação de pareamento Linux inválida.");
+  }
+  notify("Abra em qualquer navegador: " + consent.href);
+  notify("Código de pareamento: " + pair.user_code);
+  const deadline = monotonicNow() + pair.expires_in * 1000;
+  let interval = pair.interval * 1000;
+  while (!aborted() && monotonicNow() < deadline) {
+    await delay(interval);
+    if (aborted() || monotonicNow() >= deadline) break;
+    const response = await post(fetchImpl, "/device/headless/token", { pair_id:pair.pair_id, device_code:pair.device_code })
+      .catch(() => null);
+    if (!response || response.status >= 500) continue;
+    const grant = await response.json();
+    if (grant.error === "authorization_pending") continue;
+    if (grant.error === "slow_down") { interval += 5000; continue; }
+    if (!response.ok || grant.token_type !== "Bearer" || !uuid.test(grant.device_id || "") ||
+        !uuid.test(grant.owner_user_id || "") || !opaque.test(grant.access_token || "") ||
+        !opaque.test(grant.refresh_token || "") || !["lease", "persistent"].includes(grant.binding_mode) ||
+        !Number.isFinite(Date.parse(grant.token_expires_at))) {
+      throw new Error("O servidor não confirmou a autorização do dispositivo Linux.");
+    }
+    return {device_id:grant.device_id,owner_user_id:grant.owner_user_id,token:grant.access_token,
+      refresh_token:grant.refresh_token,token_expires_at:grant.token_expires_at,
+      binding_mode:grant.binding_mode,device_name:deviceName};
+  }
+  if (aborted()) return null;
+  throw new Error("Tempo de pareamento Linux encerrado.");
+}
+
 // Motor existente do pacote (dist/index.js): conexão MCP persistente por
 // stdio, reutilizada pela prova inicial e pelas chamadas do Gateway.
 async function createLocalEngineSession() {
@@ -109,6 +161,7 @@ async function createLocalEngineSession() {
   const client = new Client({ name: "centraldark-remote", version: "0.3.6" }, { capabilities: {} });
   await client.connect(transport);
   return {
+    listTools: () => client.listTools(),
     callTool: (name, args) => client.callTool({ name, arguments: args || {} }, undefined, { timeout: 30000 }),
     close: async () => { await client.close().catch(() => {}); },
   };
@@ -128,7 +181,7 @@ async function connectDeviceSession({
   event = () => {},
   delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   monotonicNow = () => performance.now(),
-  deviceName = process.env.CENTRALDARK_DEVICE_NAME || (process.platform === "win32" ? process.env.COMPUTERNAME : "") || "SEGREDO",
+  deviceName = process.env.CENTRALDARK_DEVICE_NAME || (process.platform === "win32" ? process.env.COMPUTERNAME : hostname()) || "SEGREDO",
   storage = fileStorage(),
   heartbeatMs = 20000,
   maxWaitMs = 180000,
@@ -138,39 +191,86 @@ async function connectDeviceSession({
   engineSessionFactory = null,
   dispatchPollMs = 3000,
   maxDispatchPolls = Infinity,
+  headless = false,
+  headlessExecutorFactory = process.platform === "linux" ? createLinuxExactExecutor : null,
+  allowPairing = true,
   notepadPolicy,
   signal,
 } = {}) {
   if (notepadPolicy !== undefined && typeof notepadPolicy !== "boolean") throw new Error("Política local inválida.");
   const aborted = () => signal?.aborted === true;
   event("Inicializando cliente remoto e configuração.");
-  await checkRemoteConfig(fetchImpl);
+  await checkRemoteConfig(fetchImpl, headless ? { mode:"headless" } : undefined);
   let session = storage.load();
+  if (headless && session && !uuid.test(session.owner_user_id || ""))
+    throw new Error("A sessão armazenada precisa ser migrada pelo dono antes de usar o agente headless.");
   if (session) event("Sessão local encontrada; verificando conexão.");
   // A decisão local acompanha somente a sessão pareada; uma nova identidade não a herda.
   const localConsent = () => notepadPolicy !== false && session?.notepad_start_optin === true;
   const capabilities = { runtime: "node", remote_execution: "not_verified", notepad_start_optin: false };
+  let engine = null;
+  const ensureEngine = async () => {
+    if (!engine) {
+      event("Inicializando motor MCP local.");
+      engine = engineSessionFactory ? await engineSessionFactory() : await createLocalEngineSession();
+      event("Motor MCP local conectado.");
+    }
+    return engine;
+  };
+  async function closeEngine() {
+    const current = engine;
+    engine = null;
+    if (current) await current.close().catch(() => {});
+  }
+  let linuxExecutor = null;
+  if (headless && runEngineOnce && !engineRunner && headlessExecutorFactory) {
+    try {
+      linuxExecutor = headlessExecutorFactory({fetchImpl,event,sessionFile:defaultSessionFile(),getSession:()=>session,
+        getEngine:ensureEngine,closeEngine,saveSession:delta=>{
+          const next = {...session,...delta};
+          storage.save(next);
+          session = next;
+        }});
+    } catch { event("Executor Linux indisponível: manifesto local ausente ou inválido."); }
+  }
+  const deviceIdentity = () => headless ? {expected_owner_user_id:session.owner_user_id,device_id:session.device_id} : {};
+  const heartbeatBody = () => ({...deviceIdentity(),capabilities:linuxExecutor?.capabilities() ?? capabilities});
+  function acceptHeartbeat(body) {
+    if (body?.ok !== true || body.device_id !== session.device_id) return false;
+    linuxExecutor?.heartbeat(body);
+    return true;
+  }
+  function pairingRequired() {
+    const error = new Error("Sessão do dispositivo indisponível. Execute remote --enroll no terminal para autorizar.");
+    error.code = "PAIRING_REQUIRED";
+    return error;
+  }
 
   // "ok" | "auth" (sessão rejeitada; renovar/parear) | "unavailable" (Gateway fora; aguardar e repetir)
   async function heartbeatAttempt() {
     capabilities.notepad_start_optin = Boolean(localNotepadArguments({command:"notepad.exe",timeout_ms:5000},{consent:localConsent()}));
     let response;
-    try { response = await post(fetchImpl, "/device/heartbeat", { capabilities }, session.token); }
-    catch { return "unavailable"; }
+    try { response = await post(fetchImpl, "/device/heartbeat", heartbeatBody(), session.token); }
+    catch { linuxExecutor?.suspend(); return "unavailable"; }
     const body = await response.json().catch(() => null);
-    if (response.ok && body?.ok === true && body.device_id === session.device_id) return "ok";
+    if (response.ok && acceptHeartbeat(body)) return "ok";
+    linuxExecutor?.suspend();
     if (response.status === 401 && session.refresh_token) {
       let refreshed;
-      try { refreshed = await post(fetchImpl, "/device/token/refresh", {}, session.refresh_token); }
+      try { refreshed = await post(fetchImpl, "/device/token/refresh", deviceIdentity(), session.refresh_token); }
       catch { return "unavailable"; }
       const data = await refreshed.json().catch(() => null);
+      if (headless && [429,500,502,503,504].includes(refreshed.status)) return "unavailable";
       if (!refreshed.ok || data?.ok !== true || data.device_id !== session.device_id || !opaque.test(data.token || "")) return "auth";
-      session = { ...session, token: data.token, token_expires_at: data.token_expires_at || session.token_expires_at };
+      if (headless && !opaque.test(data.refresh_token || "")) return "auth";
+      session = { ...session, token: data.token, token_expires_at: data.token_expires_at || session.token_expires_at,
+        ...(headless ? {refresh_token:data.refresh_token} : {}) };
       storage.save(session);
       try {
-        const retry = await post(fetchImpl, "/device/heartbeat", { capabilities }, session.token);
+        const retry = await post(fetchImpl, "/device/heartbeat", heartbeatBody(), session.token);
         const retryBody = await retry.json().catch(() => null);
-        return retry.ok && retryBody?.ok === true && retryBody.device_id === session.device_id ? "ok" : "auth";
+        if (retry.ok && acceptHeartbeat(retryBody)) return "ok";
+        return headless && (retry.status >= 500 || retry.status === 429) ? "unavailable" : "auth";
       } catch { return "unavailable"; }
     }
     return response.status >= 500 ? "unavailable" : "auth";
@@ -196,44 +296,50 @@ async function connectDeviceSession({
   if (!session || !(await heartbeatWithRetry())) {
     if (notepadPolicy !== undefined) throw new Error("Sessão local não confirmada; política não alterada.");
     if (aborted()) return { connected: false, device_id: session?.device_id || null, heartbeats: 0 };
-    const pair = await json(await post(fetchImpl, "/device/pair/start", {
-      device_name: String(deviceName).slice(0, 160), executor: "remote-bridge", surface: "tauri-windows-tray",
-    }), "Não foi possível iniciar o pareamento");
-    if (pair?.ok !== true || !uuid.test(pair.pair_id || "") || !opaque.test(pair.pair_secret || "") ||
-        !codePattern.test(pair.code || "") || !Number.isFinite(Date.parse(pair.expires_at))) {
-      throw new Error("Solicitação de pareamento inválida.");
-    }
-    const authorize = new URL("/authorize", SERVER_ORIGIN);
-    authorize.searchParams.set("client_id", CLIENT);
-    authorize.searchParams.set("pair_id", pair.pair_id);
-    const page = await fetchImpl(authorize, { redirect: "manual", signal: AbortSignal.timeout(10000), headers: { "x-centraldark-pairing-route": "mcp-v1" } });
-    if (page.status !== 302) throw new Error("Página de autorização indisponível (HTTP " + page.status + ").");
-    const url = validateConsentLocation(page.headers.get("Location"), pair.pair_id);
-    const browserUrl = new URL(url);
-    browserUrl.hash = "pair_code=" + pair.code;
-    notify("Entre na sua conta CentralDark, confira o código do terminal e clique em Confirmar.");
-    notify("Código de pareamento: " + pair.code);
-    try { await openBrowser(browserUrl.href); } catch { notify("Não foi possível abrir o navegador automaticamente. Reinicie o pareamento neste dispositivo."); }
-
-    const deadline = monotonicNow() + maxWaitMs;
-    let approved = null;
-    while (!aborted() && monotonicNow() < deadline) {
-      await delay(2000);
-      if (aborted() || monotonicNow() >= deadline) break;
-      const result = await json(await post(fetchImpl, "/device/pair/status", { id: pair.pair_id, secret: pair.pair_secret }), "Falha na consulta de pareamento");
-      if (result?.status === "pending") continue;
-      if (result?.status === "expired") throw new Error("Código expirado. Inicie novamente.");
-      if (result?.status !== "approved" || !uuid.test(result.device_id || "") || !opaque.test(result.token || "") || !opaque.test(result.refresh_token || "")) {
-        throw new Error("Não foi possível concluir o pareamento.");
+    if (!allowPairing) throw pairingRequired();
+    if (headless) {
+      session = await pairHeadless({fetchImpl,notify,delay,monotonicNow,deviceName,aborted});
+      if (!session) return {connected:false,device_id:null,heartbeats:0};
+    } else {
+      const pair = await json(await post(fetchImpl, "/device/pair/start", {
+        device_name: String(deviceName).slice(0, 160), executor: "remote-bridge", surface: "tauri-windows-tray",
+      }), "Não foi possível iniciar o pareamento");
+      if (pair?.ok !== true || !uuid.test(pair.pair_id || "") || !opaque.test(pair.pair_secret || "") ||
+          !codePattern.test(pair.code || "") || !Number.isFinite(Date.parse(pair.expires_at))) {
+        throw new Error("Solicitação de pareamento inválida.");
       }
-      approved = result;
-      break;
+      const authorize = new URL("/authorize", SERVER_ORIGIN);
+      authorize.searchParams.set("client_id", CLIENT);
+      authorize.searchParams.set("pair_id", pair.pair_id);
+      const page = await fetchImpl(authorize, { redirect: "manual", signal: AbortSignal.timeout(10000), headers: { "x-centraldark-pairing-route": "mcp-v1" } });
+      if (page.status !== 302) throw new Error("Página de autorização indisponível (HTTP " + page.status + ").");
+      const url = validateConsentLocation(page.headers.get("Location"), pair.pair_id);
+      const browserUrl = new URL(url);
+      browserUrl.hash = "pair_code=" + pair.code;
+      notify("Entre na sua conta CentralDark, confira o código do terminal e clique em Confirmar.");
+      notify("Código de pareamento: " + pair.code);
+      try { await openBrowser(browserUrl.href); } catch { notify("Não foi possível abrir o navegador automaticamente. Reinicie o pareamento neste dispositivo."); }
+
+      const deadline = monotonicNow() + maxWaitMs;
+      let approved = null;
+      while (!aborted() && monotonicNow() < deadline) {
+        await delay(2000);
+        if (aborted() || monotonicNow() >= deadline) break;
+        const result = await json(await post(fetchImpl, "/device/pair/status", { id: pair.pair_id, secret: pair.pair_secret }), "Falha na consulta de pareamento");
+        if (result?.status === "pending") continue;
+        if (result?.status === "expired") throw new Error("Código expirado. Inicie novamente.");
+        if (result?.status !== "approved" || !uuid.test(result.device_id || "") || !opaque.test(result.token || "") || !opaque.test(result.refresh_token || "")) {
+          throw new Error("Não foi possível concluir o pareamento.");
+        }
+        approved = result;
+        break;
+      }
+      if (!approved) throw new Error("Tempo de pareamento encerrado.");
+      session = {
+        device_id: approved.device_id, token: approved.token, refresh_token: approved.refresh_token,
+        token_expires_at: approved.token_expires_at || null, device_name: String(deviceName).slice(0, 160),
+      };
     }
-    if (!approved) throw new Error("Tempo de pareamento encerrado.");
-    session = {
-      device_id: approved.device_id, token: approved.token, refresh_token: approved.refresh_token,
-      token_expires_at: approved.token_expires_at || null, device_name: String(deviceName).slice(0, 160),
-    };
     storage.save(session);
     if (!(await heartbeatWithRetry())) throw new Error("O servidor não confirmou o heartbeat do dispositivo.");
   }
@@ -248,20 +354,18 @@ async function connectDeviceSession({
     if (!(await heartbeatWithRetry())) throw new Error("Política local salva; atualização do Gateway não confirmada.");
   }
 
-  notify("Dispositivo ONLINE: " + (session.device_name || deviceName) + " (" + session.device_id + "). Heartbeat a cada " + Math.round(heartbeatMs / 1000) + "s. Ctrl+C encerra.");
+  if (headless) {
+    notify("Presença confirmada: " + (session.device_name || deviceName) + " (" + session.device_id + "). Vínculo: " + session.binding_mode + ".");
+  } else {
+    notify("Dispositivo ONLINE: " + (session.device_name || deviceName) + " (" + session.device_id + "). Heartbeat a cada " + Math.round(heartbeatMs / 1000) + "s. Ctrl+C encerra.");
+  }
   event("Sessão conectada; heartbeat confirmado a cada " + Math.round(heartbeatMs / 1000) + "s.");
-  let engine = null;
-  const ensureEngine = async () => {
-    if (!engine) {
-      event("Inicializando motor MCP local.");
-      engine = engineSessionFactory ? await engineSessionFactory() : await createLocalEngineSession();
-      event("Motor MCP local conectado.");
-    }
-    return engine;
-  };
   if (runEngineOnce && !aborted()) {
     try {
-      if (engineRunner) {
+      if (linuxExecutor) {
+        await linuxExecutor.probe();
+        if (linuxExecutor.capabilities().queue_consumer_ready) await heartbeatAttempt();
+      } else if (engineRunner) {
         const summary = await engineRunner();
         if (summary) notify("Motor local: " + summary);
       } else {
@@ -304,9 +408,17 @@ async function connectDeviceSession({
   signal?.addEventListener?.("abort", () => dispatchAbort.abort(), { once: true });
   const dispatchAborted = () => aborted() || dispatchAbort.signal.aborted;
   const dispatchPromise = (async () => {
-    if (!runEngineOnce) return;
+    if (!runEngineOnce || (headless && !linuxExecutor)) return;
     let polls = 0;
     while (!dispatchAborted()) {
+      if (linuxExecutor) {
+        try { await linuxExecutor.poll(dispatchAbort.signal); }
+        catch { event("Fila autorizada Linux indisponível; próxima tentativa reutiliza a sessão."); }
+        polls++;
+        if (polls >= maxDispatchPolls) return;
+        await delay(dispatchPollMs);
+        continue;
+      }
       try {
         const response = await fetchImpl(new URL("/device/calls/pending", SERVER_ORIGIN), {
           method: "GET", redirect: "error", signal: AbortSignal.timeout(10000),
@@ -370,8 +482,10 @@ async function connectDeviceSession({
   while (!aborted() && beats < maxHeartbeats) {
     await delay(heartbeatMs);
     if (aborted()) break;
+    await linuxExecutor?.probe();
     let result = await heartbeatAttempt();
-    if (result === "auth") throw new Error("Sessão do dispositivo expirada ou revogada; inicie novamente para parear.");
+    if (result === "auth") throw headless && !allowPairing ? pairingRequired() :
+      new Error("Sessão do dispositivo expirada ou revogada; inicie novamente para parear.");
     let attempt = 0;
     while (result === "unavailable" && !aborted()) {
       attempt++;
@@ -380,7 +494,8 @@ async function connectDeviceSession({
       notify("Gateway indisponível; tentando reconectar em " + Math.round(wait / 1000) + "s (sessão do dispositivo preservada).");
       await delay(wait);
       result = await heartbeatAttempt();
-      if (result === "auth") throw new Error("Sessão do dispositivo expirada ou revogada; inicie novamente para parear.");
+      if (result === "auth") throw headless && !allowPairing ? pairingRequired() :
+        new Error("Sessão do dispositivo expirada ou revogada; inicie novamente para parear.");
     }
     if (aborted()) break;
     beats++;
@@ -389,7 +504,7 @@ async function connectDeviceSession({
   } finally {
     dispatchAbort.abort();
     await Promise.allSettled([dispatchPromise]);
-    if (engine) await engine.close().catch(() => {});
+    await closeEngine();
     event("Cliente remoto encerrado; motor local desconectado.");
   }
   return { connected: true, device_id: session.device_id, heartbeats: beats };

@@ -20,6 +20,14 @@ test("recusa chaves secretas e tokens administrativos", () => {
     assert.throws(() => validateRemoteInfo({ ...valid, supabasePublishableKey: key }), /Chave pública/);
   }
 });
+test("Linux precisa de descoberta headless explícita; prova antiga permanece isolada", () => {
+  const production = {...valid,pairingOnly:false,deviceQueue:true,headlessPairing:true};
+  assert.equal(validateRemoteInfo(production,{mode:"headless"}).serverOrigin,SERVER_ORIGIN);
+  assert.throws(() => validateRemoteInfo(production),/Modo de prova/);
+  for (const flags of [{headlessPairing:false},{deviceQueue:false},{pairingOnly:true}]) {
+    assert.throws(() => validateRemoteInfo({...production,...flags},{mode:"headless"}),/não habilitou/);
+  }
+});
 test("consulta somente a origem fixa e não segue redirecionamentos", async () => {
   const result = await checkRemoteConfig(async (url, init) => {
     assert.equal(url.href, SERVER_ORIGIN + "/api/mcp-info");

@@ -2,7 +2,25 @@
 
 > Owner: ServerVpss/CentralDarkDesktopCommanderMCP. Este é o único checkpoint ativo do produto, na raiz do seu repositório Git: `checkpoint/README.md`. O [checkpoint MCP do Core](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/checkpoint/mcp.md) permanece no lugar e continua responsável pelo MCP interno. Não copiá-lo integralmente nem manter outro checklist ativo do produto.
 
-## PRIORIDADE URGENTE — memória operacional SQL e continuidade do MCP
+## Pareamento Linux — 01/01/2027
+
+- Owner: cliente `centraldark/cli.mjs`, API `src/remote-http-backend.ts`, portal `web/src/routes/mcp-autorizar-headless.tsx`. Base `6d6c3a6cc7ee46910a8cc6b83e988dc693fe9669`; trabalho de bancada, sem deploy.
+- Contraprova da Contabo `vmi3790535`: RDC 1802827, Linux, `remote --check` retornou saída 1. Descoberta real `pairingOnly:false`; CLI antiga exige `true`. Serviço de acesso anterior ativo.
+- Delta: descoberta headless explícita, link e código no terminal, consentimento autenticado no portal, emissão de sessão de dispositivo pelo vínculo Supabase existente, heartbeat e retomada sem novo pareamento no modo de serviço. Cobertura local HTTP com pendência, código inválido, posse, aprovação, revogação e expiração.
+- Pendente: integrar o executor Linux à prontidão e ao catálogo autorizados, publicar pacote próprio verificável e instalador com systemd, testar na Contabo os três efeitos reais via MCP próprio. O opt-in de bancada não habilita execução Linux em produção. Acesso anterior fica ativo. FIXED_POINT=PENDENTE.
+
+- 2027-01-01 · integração Linux · SOL coordena, integrador guarda o único checkpoint. MAIN de produção conferida em `f850fa4a89a9996291477944ff4579a670727f05`. O avanço da MAIN afeta apenas documentação, estilo e cartão de uso no portal.
+- Backend candidato: marcador Linux persistido na credencial privada do dispositivo dentro da mesma transação do pareamento. Fila exata só aceita o runtime Linux com sessão correspondente, manifesto fixado e políticas de `list_processes`, `read_file` e `start_process`. Dispositivo Linux não usa a fila legada nem a prontidão Windows. Compilação, HTTP headless, prontidão Windows e fixture PostgreSQL isolada aprovados. Fixture cobre recusa de código errado, segregação de titulares, renovação e concessão inicial intacta.
+- Contabo `vmi3790535`: ambiente Linux e RDC ativo confirmados. Recibo administrativo `ff6848d1-a141-41be-bbc7-644bbdbe8c7b` prova apenas `sudo` não interativo disponível pelo RDC, GitHub CLI e gerenciador systemd do usuário indisponíveis, checkout protegido. `ssh contabo` da Casa aceita a chave pública e pede a frase secreta local. Os três efeitos pelo MCP próprio continuam pendentes.
+
+- Executor Linux integrado em bancada: pré-verificação, aprovação local do conjunto, reserva, execução e recibo usam a fila exata existente. Fixtures das três operações aprovadas. Contraprovas rejeitam dono divergente, reserva alterada, caminho fora de `/etc/hostname`, shell/argumentos livres e permissão ausente ou reaproveitada. O helper imprime o arquivo de sessão real do serviço. Recibo do executor: 30 testes aprovados, um POSIX ignorado nesta bancada Windows. Sem efeito na VPS.
+
+- Instalador integrado como candidato: manifesto assinado com chaves PEM externas, verificação antes de extrair, sessão persistente exigida, systemd do usuário ou unidade de sistema com usuário comum ou root explícitos, reversão de atualização e preservação do RDC. Verificação Node do instalador aprovada. A CI Linux deverá validar sintaxe Bash e pacote/assinatura com chave descartável de teste. O cliente ainda exige Node/npm no host. Sem chave de release aprovada, artefato ou rota publicados.
+- `ssh contabo` repetido após o desbloqueio informado pelo CHEFE: servidor aceita a chave pública, mas OpenSSH do ambiente de trabalho recebe `Permission denied` no agente de chaves Windows. Sem sessão administrativa reaproveitável no ambiente. Nenhum deploy ou migração em produção. O domínio ainda não anuncia `headlessPairing` e não houve recibos de arquivos, processos ou terminal pelo MCP próprio na Contabo.
+
+- Contraprova de rota da Casa: a chamada `start_process` para consultar `hostname` via `ssh contabo` retornou `confirmation_deadline`, reserva `36ad7d73-6fe2-473f-ad6a-2777307d5019`. Histórico filtrado não confirmou a operação. Não houve repetição da reserva. MAIN de integração atualizada para `bbb7b241ba82cc2d6abbe30d6a98851f2683be37`, que acrescentou o RASTRO do cartão de consumo ao mesmo checkpoint.
+
+## PRIORIDADE URGENTE - memória operacional SQL e continuidade do MCP
 
 **Ordem do CHEFE — 31/12/2026, 22h04 Bahia (01/01/2027, 01:04 UTC):** iniciar/retomar preferencialmente por esta frente antes de ampliar capacidades dependentes. Transformar o Supabase PostgreSQL da VPS em memória operacional persistente do Segredo Agente Remoto, completando a biblioteca de ferramentas, contratos JSON, receitas, identidades, chamadas, eventos e último estado comprovado. Preservar C13.5 e todo o trabalho candidato C13.7/C13.8. Esta ordem prioriza a missão existente; não é autorização irrestrita para deploy, desligamento, migração destrutiva, novos grants ou acesso a dados de terceiros.
 
