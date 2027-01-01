@@ -120,7 +120,7 @@ Publicação direta na MAIN autorizada pelo CHEFE; nenhuma nova branch. Restart 
 
 ### Aplicação: sessão autenticada do painel de conta
 
-O rótulo de sessão verificada no rodapé conserva o ícone e a tipografia existente de 11px, herdada do painel. Por solicitação explícita do CHEFE (01/01/2027), somente esse texto recebe o efeito contínuo de 2.6s linear enquanto a sessão está autenticada. Esta é uma exceção visual específica: não representa processamento nem altera a regra geral de movimento. Com movimento reduzido ou ausência de suporte ao recorte de texto, o rótulo mantém a cor legível original. Nenhuma mudança de autenticação, autorização ou lógica da sessão. A fixture original permanece intacta.
+Por solicitação explícita do CHEFE (01/01/2027), a classe reutilizável cd-text-shimmer aplica o efeito contínuo de 2.6s linear apenas aos textos selecionados: sessão autenticada no rodapé; última conexão com data válida nas linhas de dispositivos, independentemente da presença online ou offline; Dados da sua sessão atual; rótulo do provedor da conta; Atualize a senha utilizada para entrar; Escolha a aparência do painel da sua conta. O texto de última conexão não comprovada fica estático. Todos conservam tipografia, quebra de linha e ícones existentes. Esta é uma exceção visual específica: não representa processamento, presença online ou mudança de autorização, nem altera a regra geral de movimento. Com movimento reduzido ou ausência de suporte ao recorte de texto, a cor original permanece legível. A fixture original continua intacta.
 
 ### Referências técnicas
 
