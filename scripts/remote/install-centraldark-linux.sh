@@ -17,6 +17,7 @@ Uso: instalador [--user|--user-systemd|--root] [--node /caminho/node] [ação]
                 Em root, escolher modo explicitamente pelo terminal
   --status      Consultar instalação, serviço e sessão local
   --check       Verificar configuração remota (somente consulta)
+  --permissions Abrir permissões do vínculo local no terminal
   --enroll      Autorizar somente se não existir sessão local
   --resume      Retomar serviço existente, sem novo pareamento
   --update      Aplicar a versão assinada após escolha explícita
@@ -36,6 +37,7 @@ while (($#)); do
     --node) [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }; NODE_OVERRIDE="$2"; shift ;;
     --status) set_action status ;;
     --check) set_action check ;;
+    --permissions) set_action permissions ;;
     --enroll) set_action enroll ;;
     --resume) set_action resume ;;
     --update) set_action update ;;
@@ -556,7 +558,7 @@ menu() {
   status="${status//Vínculo local:/Vínculo:}"
   status="${status//PERSISTENTE (sessão preservada)/SALVO (preservado)}"
   open_tty || true
-  if ! choose_menu "$tty_fd" "Agente remoto Linux" "$status" '1|Estado do agente' '2|Verificar configuração' '3|Vincular dispositivo (se ainda não vinculado)' '4|Reconectar' "5|Atualizar Commander ($VERSION)" '6|Ajuda' '0|Sair'; then
+  if ! choose_menu "$tty_fd" "Agente remoto Linux" "$status" '1|Estado do agente' '2|Verificar configuração' '3|Vincular dispositivo (se ainda não vinculado)' '4|Reconectar' "5|Atualizar Commander ($VERSION)" '6|Ajuda' '7|Permissões' '0|Sair'; then
     printf '\nTerminal não interativo. Nenhuma ação executada.\n'
     usage
     exit 0
@@ -565,11 +567,59 @@ menu() {
   case "$choice" in
     1) ACTION=status;; 2) ACTION=check;; 3) ACTION=enroll;;
     4) ACTION=resume;; 5) ACTION=update;; 6) usage; exit 0;;
+    7) ACTION=permissions;;
     0|'') exit 0;; *) echo "Opção inválida. Nenhuma ação executada." >&2; exit 2;;
   esac
 }
 if [[ "$ACTION" == auto && -n "$INSTALLED" ]]; then menu; fi
 if [[ "$ACTION" == status ]]; then show_status; exit 0; fi
+# An administrator action cannot execute a runtime or entrypoint writable by another owner.
+permissions_root_path_secure() {
+  local p="$1" owner mode
+  [[ "$(realpath -e -- "$p" 2>/dev/null)" == "$p" ]] || return 1
+  while :; do
+    [[ ! -L "$p" ]] || return 1
+    read -r owner mode < <(stat -c '%u %a' -- "$p" 2>/dev/null) || return 1
+    [[ "$owner" == 0 && "$mode" =~ ^[0-7]{3,4}$ ]] && (((8#$mode & 8#022) == 0)) || return 1
+    [[ "$p" == / ]] && break
+    p="${p%/*}"; p="${p:-/}"
+  done
+}
+# Only the installed owner's native CLI can inspect or change continuous access.
+# Do not pass a challenge, approve a prompt, start another agent or pair again.
+permissions_menu() {
+  local choice permission_action module status
+  require_installed
+  open_tty || { echo "Abra um terminal interativo para acessar permissões. Nenhuma ação executada." >&2; exit 2; }
+  module="$INSTALLED/centraldark/linux-continuous-scope.mjs"
+  if [[ ! -f "$module" || -L "$module" || "$(realpath -e -- "$module" 2>/dev/null)" != "$module" ]]; then
+    echo "Acesso contínuo indisponível nesta instalação. Atualize o Commander para usar esta opção. Nenhuma permissão alterada." >&2; exit 1
+  fi
+  # Ignore a runtime override for this action; use the exact runtime of the installed service.
+  NODE="$(realpath -e -- "$INSTALLED_NODE" 2>/dev/null || true)"
+  valid_absolute_path "$NODE" || { echo "Runtime da instalação não confirmado. Nenhuma permissão alterada." >&2; exit 1; }
+  if [[ "$MODE" == root ]] &&
+     ! { permissions_root_path_secure "$NODE" && permissions_root_path_secure "$INSTALLED/centraldark/cli.mjs" &&
+         permissions_root_path_secure "$INSTALLED/centraldark/device-session.mjs" &&
+         permissions_root_path_secure "$module" && permissions_root_path_secure "$STATE"; }; then
+    echo "Arquivos de administrador não confirmados como protegidos. Nenhuma permissão alterada." >&2; exit 1
+  fi
+  node_available || { echo "Node.js 22.12 ou superior é necessário." >&2; exit 1; }
+  session_is_persistent "$INSTALLED" || { echo "Vínculo local persistente não confirmado. Nenhuma permissão alterada." >&2; exit 1; }
+  status=$'O acesso contínuo vale apenas para as pastas e comandos literais escolhidos pelo proprietário.\nFora desse escopo, continuam valendo os controles existentes. Você pode desativar o acesso contínuo neste menu.'
+  choose_menu "$tty_fd" "Permissões do agente" "$status" '1|Acesso contínuo' '2|Ver permissões' '3|Desativar acesso contínuo' '0|Sair' || exit 2
+  choice="$MENU_CHOICE"
+  case "$choice" in
+    1) permission_action=--continuous-access;;
+    2) permission_action=--continuous-status;;
+    3) permission_action=--continuous-disable;;
+    0|'') exit 0;;
+    *) echo "Opção inválida. Nenhuma ação executada." >&2; exit 2;;
+  esac
+  # Preserve terminal and the same session; the helper owns review and explicit consent.
+  CENTRALDARK_DEVICE_SESSION_FILE="$STATE" "$NODE" "$INSTALLED/centraldark/cli.mjs" remote "$permission_action" <&"$tty_fd" >&"$tty_fd" 2>&"$tty_fd"
+}
+if [[ "$ACTION" == permissions ]]; then permissions_menu; exit 0; fi
 if [[ "$ACTION" == check ]]; then
   require_installed
   node_available || { echo "Node.js 22.12 ou superior é necessário." >&2; exit 1; }

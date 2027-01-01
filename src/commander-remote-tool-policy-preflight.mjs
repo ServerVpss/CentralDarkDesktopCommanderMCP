@@ -117,7 +117,7 @@ const nativeLinux={
  list_processes:linuxObject({}),
  start_process:linuxObject({command:nonempty,timeout_ms:safeInteger(1,30000),shell:nonempty,verbose_timing:{type:'boolean'}},['command','timeout_ms']),
 };
-const linuxProfiles=new Map([['linux-native-v1',legacyLinux],['linux-native-v2',nativeLinux]]);
+const linuxProfiles=new Map([['linux-native-v1',legacyLinux],['linux-native-v2',nativeLinux],['linux-native-v3',nativeLinux]]);
 const linuxValidators=new Map([...linuxProfiles].map(([profile,tools])=>[profile,new Map(Object.entries(tools).map(([tool,schema])=>[tool,ajv.compile(schema)]))]));
 export function linuxNativeProfileSchema(tool,profile){
  const schemas=linuxProfiles.get(profile);
@@ -127,6 +127,6 @@ export function validateLinuxNativeToolArgs(tool,args,profile){
  try{
   const validate=linuxValidators.get(profile)?.get(tool);
   return !!validate&&validateRemoteToolArgs(tool,args)&&validate(args)&&
-   !(profile==='linux-native-v2'&&tool==='start_process'&&(args.shell==='node:local'||!args.command.trim()||args.command.includes('\u0000')||args.shell!==undefined&&(!args.shell.trim()||args.shell.includes('\u0000'))));
+   !(profile!=='linux-native-v1'&&tool==='start_process'&&(args.shell==='node:local'||!args.command.trim()||args.command.includes('\u0000')||args.shell!==undefined&&(!args.shell.trim()||args.shell.includes('\u0000'))));
  }catch{return false;}
 }

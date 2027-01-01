@@ -1373,3 +1373,66 @@ FIXED_POINT: false
 - Uma tentativa MCP de criar /var/tmp/centraldark-mcp-root-proof-20270101-259a3898.txt expirou por prazo de confirmação (confirmation_deadline), cancelada antes de ser assumida pelo agente. Contraprova independente por SSH somente leitura retornou ABSENT, sem arquivo ou link simbólico; nenhuma repetição, escrita ou aprovação por SSH. Edição e execução de comando ainda não realizadas nesse novo vínculo.
 - Nova intenção do CHEFE: uma autorização explícita e persistente no pareamento/seleção das ferramentas, respeitada nas operações posteriores dentro do mesmo escopo real, evitando repetir confirmação desnecessária. Revogação, identidade, dispositivo, ferramenta, parâmetros, política, prazo, controles locais e recibos seguem como limites verificáveis. Não significa autoridade irrestrita, mudança de usuário, instalação diferente, remoção de controles de segurança ou efeito fora do escopo aprovado. O contrato e suas provas serão reconciliados pelos responsáveis em bancada isolada; nenhuma autorização anterior será ampliada automaticamente.
 - A produção alpha.3 e o agente root permanecem ativos nesta atualização documental. Nova publicação só após critérios de aceite aplicáveis. Nenhum dado de sessão, código de autorização ou credencial registrado.
+
+
+## RASTRO - 2027-01-01 - preservacao da autorizacao continua (handoff DOT)
+
+```yaml
+MISSION_ID: CD-COMMANDER-NATIVE-PERMISSIONS-20270101
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: continuous-scoped-candidate-main-preservation
+FINDING_ID: dot-limit-source-preservation
+DATA_ISO: 2027-01-01T11:02:26+00:00
+AGENTE: SOL / integracao por ordem do CHEFE
+OWNER: CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 8666f642c0182bb6957e049dfb9c0eb50d7142e1
+HEAD_SHA: 8666f642c0182bb6957e049dfb9c0eb50d7142e1
+BLOB_SHA: d397c7943a2e073d793728724a66bb6aac1efd29
+ARQUIVO: checkpoint/README.md
+LINHA: append
+DESCOBERTA: candidato integrado de acesso continuo recuperado integralmente na VPS apos limite do DOT.
+HIPOTESE: preservar fonte exata e provas permite retomar sem reconstruir nem disputar a frente de novos clientes.
+CAUSA: confirmacao repetida em operacoes cobertas pelo acesso persistente; a publicacao anterior ainda nao continha o candidato.
+BASELINE_T0: alpha.3 em producao; MAIN 8666f642c0182bb6957e049dfb9c0eb50d7142e1; candidato isolado sem alteracao da instalacao.
+MENOR_DELTA: 14 arquivos exatos do candidato e este registro; nenhuma mudanca de ambiente ou permissao real.
+TESTE: build Node 22.23.5 aprovado; suite centraldark 150 aprovados, zero falhas, tres pulados; web 63/63; typecheck aprovado.
+RESULTADO_T1: candidato integral testado em bancada, pronto para preservacao de fonte; nao comprova deploy nem uso em producao.
+CONTRAPROVA: blobs Git dos 14 arquivos conferidos antes/depois dos testes; manifesto da bancada nativa root/comum conferido; migration identica ao arquivo isolado do juiz. Sem teste de efeito em producao nesta etapa.
+EVIDENCIA_SHA256: 4882b2f81c4c90e895ebb5723856b926844e5b1823e7b518ababae20d9afa4ac
+RECIBO: teste integrado local na VPS, PID do comando RDC 24580, hashes abaixo; leitura GitHub e push nao equivalem a efeito MCP.
+STATUS: CANDIDATO_FONTE_PRESERVADO_PRODUCAO_PENDENTE
+DEPENDENCIAS: reconciliar frente CIMD/OpenCode nos arquivos compartilhados; executar gates aplicaveis, validar migracao e distribuidor oficial antes de ativacao.
+ULTIMO_PASS: fonte integrada compilada; 213 testes aprovados; manifesto nativo isolado registra leitura, escrita, edicao, comando, recusa fora do escopo e revogacao.
+NEXT_CURSOR: conferir MAIN publicada e reconciliar a frente CIMD existente, manter selecao explicita do proprietario e limites; validar publicacao e chamadas reais autorizadas.
+FIXED_POINT: false
+```
+
+O CHEFE autorizou assumir a integracao para preservar o trabalho do DOT na MAIN. O candidato usa escolha explicita de pastas e comandos, preserva o acesso anterior e a revogacao; nao transforma pareamento em permissao irrestrita. A frente OpenCode permanece independente (revisao observada `b9871968c0aa60be88a08232a48189109d67cb00`, branch `feat/oauth-cimd-universal`), com arquivos compartilhados a reconciliar pelo integrador. Nao houve alteracao do banco ativo, reinicio, troca de pacote, mudanca de consentimento ou publicacao de release neste delta.
+
+Candidato de origem: `/tmp/commander-continuous-integrated-8666.osYiCz`. Preservar sem descarte ate o aceite aplicavel. Manifesto nativo separado: SHA256 `8e7ef469565d9396d82d45418e5f6ec546abb19c4e244b9a7e2fc231c38807fc`. Tres testes do lote integrado foram pulados (matrizes de motor dependentes de fixture e teste de plataforma); nao promover esses skips a PASS. Prova isolada do manifesto nao substitui prova real do produto.
+
+| Comprovante | SHA256 |
+|---|---|
+| build | `ebcac46eb2724b2cbc91bccc2a5013ba66bd51e97b0a02ee001b6db49bb26d36` |
+| suite | `3b46dab335d08f5a7843cb3ce008c2882acc1340a707ec645516dce0daf32b14` |
+| web-test | `ac3f8ad5af4ebf827f0cdcd03d5cb59658b3e8077c9cd9a35d47b16d6e346dbe` |
+| web-typecheck | `b2c6c966f5c6b8bb144f5fca7bf1fcf7d1ca75ac04cb84cb668d6d02216c468d` |
+
+Arquivos preservados (blob Git):
+
+- `centraldark/cli.mjs` - `aed64140eb01f8cbc313d0b8710b4199da3fa546`
+- `centraldark/linux-continuous-scope.mjs` - `4ad0a4f9518555a194d6d5d48d10e44ec5b0ca63`
+- `centraldark/linux-exact-executor.mjs` - `82ca936ffa9569f5f7e3341c9c42e6a223320c41`
+- `centraldark/linux-native-policy-v2.mjs` - `9f1bf7a12217e0bca390f2204b6248d4446a94e6`
+- `centraldark/test/commander-linux-native-profile.test.mjs` - `efcb343de63202fde2670dd784271053d13d41d4`
+- `centraldark/test/linux-installer.test.mjs` - `510a9c2eee5a9e5070acfe79bacde33b01325bf1`
+- `centraldark/test/linux-native-v2.test.mjs` - `c9fca31c0aa91a5665a5ad8ceddc65299fffb6aa`
+- `scripts/remote/install-centraldark-linux.sh` - `64271571ff167f499f030a49d29784a5d2bd40d9`
+- `src/commander-native-readiness.ts` - `63772e75514174e07d407063c94542f7b0b2603c`
+- `src/commander-oauth-consent-html.ts` - `a3459e4e82cd39686ebcb9778e63759aa241cabe`
+- `src/commander-remote-tool-policy-preflight.d.mts` - `506699f7543dfc786b0eba72f4f3f900e72880f7`
+- `src/commander-remote-tool-policy-preflight.mjs` - `10787ef496c89a8ddf00fd787512897e98f1d4f0`
+- `src/commander-resource-oauth.ts` - `49f03c8ab541e0f8beaac8fe352f2e27e261b206`
+- `supabase/migrations/20270101095726_commander_persistent_scoped_effect.sql` - `1634917d169050a10b86a8ab9150b9b8f4b5786c`

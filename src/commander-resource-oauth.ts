@@ -2,9 +2,9 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {createToolsetConsentAdapter} from './commander-toolset-consent-adapter.js';
-import type {LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
+import type {LinuxNativeProfile,LinuxPersistentScope} from './commander-remote-tool-policy-preflight.mjs';
 import {commanderOAuthDocument,commanderOAuthConsentBody,commanderOAuthRecoveryBody,commanderOAuthWaitingBody} from './commander-oauth-consent-html.js';
-type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile};
+type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile;persistentScope?:LinuxPersistentScope};
 export type ExactToolsetOptions={resolvePolicySet:(context:{ownerId:string;sessionId:string;deviceId:string;upstreamClientId:string})=>Promise<ToolPolicy[]|null>};
 
 
@@ -228,10 +228,14 @@ export class CommanderResourceOAuth {
    }
    this.consents.delete(ticket);
    const device=c.devices.find(x=>x.id===p.get('device'));
-   const selectable=!!device&&c.flow.scope==='mcp.tools'&&!!device.policySet?.length&&device.policySet.every(t=>t.linuxProfile==='linux-native-v2');
+   const selectable=!!device&&c.flow.scope==='mcp.tools'&&!!device.policySet?.length&&device.policySet.every(t=>t.linuxProfile==='linux-native-v2'||t.linuxProfile==='linux-native-v3');
    const selectionKey=(name:string)=>'tool:'+device!.id+':'+name;
    const selectedKeys=selectable?new Set(device!.policySet!.map(t=>selectionKey(t.tool))):new Set<string>();
-   const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision'].includes(k)||(selectedKeys.has(k)&&p.get(k)==='1'));
+   const modeKey=(name:string)=>'mode:'+device!.id+':'+name;
+   const allowedModes=selectable?device!.policySet!.filter(t=>t.linuxProfile==='linux-native-v3'&&t.persistentScope):[];
+   const modeKeys=new Set(allowedModes.map(t=>modeKey(t.tool)));
+   const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision'].includes(k)||((selectedKeys.has(k)||modeKeys.has(k))&&p.get(k)==='1'))&&
+    allowedModes.every(t=>p.get(modeKey(t.tool))!=='1'||p.get(selectionKey(t.tool))==='1');
    if(!exactFields||p.get('decision')!=='allow'||!device||!device.allowedTools.includes('list_processes')){
     this.returnClient(res,c.flow,{error:'access_denied'},true);return true;
    }
@@ -243,7 +247,12 @@ export class CommanderResourceOAuth {
     const context={ownerId:c.user,sessionId:c.session,upstreamClientId:this.options.upstreamClientId,deviceId:device.id,bindingMode:device.bindingMode,clientId:CLIENT,resource:this.resource,scope:c.flow.scope,redirect:REDIRECT};
     const tools=current.filter(t=>!selectable||p.get(selectionKey(t.tool))==='1').map(t=>t.tool);
     if(!tools.length){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
-    const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>current.find(t=>t.tool===name)??null).prepare(context,{duration:'persistent',tools},grantId,digest(code),c.flow.challenge);
+    const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>{
+     const policy=current.find(t=>t.tool===name);if(!policy)return null;
+     if(p.get(modeKey(name))!=='1')return policy;
+     if(policy.linuxProfile!=='linux-native-v3'||!policy.persistentScope)return null;
+     return {tool:policy.tool,authorized_roots:policy.persistentScope.authorized_roots,constraints:policy.persistentScope.constraints};
+    }).prepare(context,{duration:'persistent',tools},grantId,digest(code),c.flow.challenge);
     if(!pending||pending.decision==='denied'){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     this.waiting.set(ticket,{flow:c.flow,context,pending,code,cookie:c.cookie,expires:c.expires});
     html(res,200,commanderOAuthWaitingBody(ticket));return true;

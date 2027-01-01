@@ -96,10 +96,17 @@ echo "curl" >> "$CD_TEST_LOG"; cp "$CD_TEST_RELEASES/\${url##*/}" "$out"`);
   function bundle(version){
     const src=join(root,"bundle-"+version,"centraldark-device");
     mkdirSync(join(src,"centraldark"),{recursive:true});mkdirSync(join(src,"dist"));
-    writeFileSync(join(src,"centraldark","cli.mjs"),`import {appendFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
+    writeFileSync(join(src,"centraldark","cli.mjs"),`import {appendFileSync,writeFileSync,mkdirSync,existsSync,readSync} from "node:fs";
 import {dirname} from "node:path";
 const action=process.argv[3];appendFileSync(process.env.CD_TEST_LOG,"cli "+action+"\\n");
+if(action==="--continuous-access"||action==="--continuous-disable"){
+  if(!process.stdin.isTTY)process.exit(91);
+  const b=Buffer.alloc(1);let answer="";
+  while(readSync(0,b,0,1,null)===1&&b[0]!==10){if(b[0]!==13)answer+=b.toString();}
+  if(answer==="SIM")appendFileSync(process.env.CD_TEST_LOG,"consent fixture\\n");else process.exit(3);
+}
 if(action==="--enroll"){const file=process.env.CENTRALDARK_DEVICE_SESSION_FILE;if(existsSync(file))process.exit(92);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,JSON.stringify({binding_mode:"persistent"}),{mode:0o600});}`);
+    writeFileSync(join(src,"centraldark","linux-continuous-scope.mjs"),"// synthetic scope fixture\n");
     writeFileSync(join(src,"centraldark","device-session.mjs"),`import {existsSync,readFileSync} from "node:fs";
 export function fileStorage(file){return {load:()=>existsSync(file)?JSON.parse(readFileSync(file,"utf8")):null,
 acquire:async()=>{if(process.env.CD_TEST_LOCKED==="1")throw Error("fixture locked");return async()=>{};}}}`);
@@ -278,6 +285,13 @@ test("root clean explicitly confirmed mode reuses signed install under root iden
   assert.equal((unit.match(/^NoNewPrivileges=true$/gm)||[]).length,1);
   assert.ok(existsSync(join(lib,"centraldark","desktop-commander-device.json")));
   assert.ok(!existsSync(f.state));
+  f.clear();
+  // The relocated fixture lives below world-writable /tmp. Root must refuse
+  // the permission action before native CLI invocation, even with a session.
+  const unsafe=f.pty(["--root","--permissions"],"",false,{CD_TEST_UID:"0",NO_COLOR:"1"});
+  assert.equal(unsafe.status,1,unsafe.stdout+unsafe.stderr);
+  assert.match(unsafe.stdout+unsafe.stderr,/Arquivos de administrador não confirmados como protegidos/);
+  assert.equal(f.actions(),"");
 });
 
 test("explicit system unit for current nonroot retains UID, session and NoNewPrivileges", {skip:!canRun}, t=>{
@@ -343,4 +357,26 @@ test("Python unavailable keeps the same safe static menu and no actions on exit"
   const r=f.pty([],"0\n",false,{CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1",CD_TEST_TTY_SIZE:"wide"});
   assert.equal(r.status,0,(r.stdout+r.stderr).slice(-2000));assert.doesNotMatch(r.stdout,/\x1b\[\?1049h/);
   assert.match(r.stdout,/Estado do agente/);assert.match(r.stdout,/Escolha uma opção/);assert.equal(f.actions(),"");
+});
+
+test("permissions menu invokes only installed owner's native CLI, preserving explicit terminal consent", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  let r=f.pty(["--install"],"",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);
+  const saved=readFileSync(f.state);f.clear();
+  r=f.pty([],"7\n2\n",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Permissões do agente/);assert.equal(f.actions(),"cli --continuous-status\n");f.clear();
+  r=f.pty(["--permissions"],"1\nSIM\n",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(f.actions(),"cli --continuous-access\nconsent fixture\n");f.clear();
+  r=f.pty(["--permissions"],"3\nNÃO\n",false,{NO_COLOR:"1"});assert.equal(r.status,3,r.stdout+r.stderr);assert.equal(f.actions(),"cli --continuous-disable\n");f.clear();
+  r=f.pty(["--permissions"],"3\nSIM\n",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(f.actions(),"cli --continuous-disable\nconsent fixture\n");f.clear();
+  r=f.pty(["--permissions"],"0\n",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(f.actions(),"");
+  assert.deepEqual(readFileSync(f.state),saved);assert.equal(readFileSync(f.service,"utf8"),"active\n");
+});
+
+test("permissions menu rejects no terminal, unsupported or symlinked native helper, and missing persistent state", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  let r=f.pty(["--install"],"",false,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);f.clear();
+  const saved=readFileSync(f.state);const module=join(f.base,"1.2.3","centraldark","linux-continuous-scope.mjs");
+  r=f.run(["--permissions"]);assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stderr,/terminal interativo/);assert.equal(f.actions(),"");
+  rmSync(module);r=f.pty(["--permissions"],"",false,{NO_COLOR:"1"});assert.equal(r.status,1,r.stdout+r.stderr);assert.match(r.stdout+r.stderr,/indisponível nesta instalação/);assert.equal(f.actions(),"");
+  symlinkSync(join(f.base,"1.2.3","centraldark","device-session.mjs"),module);r=f.pty(["--permissions"],"",false,{NO_COLOR:"1"});assert.equal(r.status,1,r.stdout+r.stderr);assert.equal(f.actions(),"");rmSync(module);writeFileSync(module,"// synthetic scope fixture\n");
+  writeFileSync(f.state,JSON.stringify({binding_mode:"temporary"}));r=f.pty(["--permissions"],"",false,{NO_COLOR:"1"});assert.equal(r.status,1,r.stdout+r.stderr);assert.match(r.stdout+r.stderr,/Vínculo local persistente não confirmado/);assert.equal(f.actions(),"");writeFileSync(f.state,saved);
 });

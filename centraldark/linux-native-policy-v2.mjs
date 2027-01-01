@@ -81,7 +81,7 @@ async function protectsControlPath(original,target,paths){
   // Detect an already existing hard-link alias of an exact credential file.
   let inode;
   try{inode=await stat(target,{bigint:true});}catch(error){if(error?.code!=="ENOENT")throw error;return false;}
-  for(const file of [...paths.session,...paths.config]){
+  for(const file of [...paths.session,...paths.config,...paths.permits.map(dir=>join(dir,"continuous-scope-v1.json"))]){
     try{const guarded=await stat(file,{bigint:true});if(inode.dev===guarded.dev&&inode.ino===guarded.ino)return true;}
     catch(error){if(error?.code!=="ENOENT")throw error;}
   }

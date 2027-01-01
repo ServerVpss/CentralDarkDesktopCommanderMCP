@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {crc32,inflateSync} from 'node:zlib';
 import {projectProcesses} from './mcp-public-transport.js';
-import {linuxNativeProfileSchema,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
+import {linuxNativeProfileSchema,type LinuxNativeProfile,type LinuxPersistentScope} from './commander-remote-tool-policy-preflight.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -43,10 +43,28 @@ function validNativePng(raw:Buffer,width:number,height:number):boolean{
 type Context={ownerId:string;deviceId:string;sessionId:string};
 type Principal=Context&{grantId:string;clientId:string;resource:string;scopes:string[];expiresAt:number};
 type Row={name:string;policyDigest:string;schemaDigest:string;guard:string;effect:string};
-type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile};
+type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile;persistentScope?:LinuxPersistentScope};
 type Snapshot={policies:Map<string,Policy>;proofs:unknown[]};
 const linuxTools = new Set(['read_file','list_processes','start_process']);
 const linuxV2Tools = new Set(['read_file','write_file','edit_block','list_processes','start_process']);
+const scopedFileEffects=new Set(['write_file','edit_block']);
+const exactKeys=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(v,k));
+const confinedRoot=(v:unknown):v is string=>typeof v==='string'&&v.length>1&&v.length<=1024&&v[0]==='/'&&
+ !/[\\<>|?*\x00-\x1f\x7f]/.test(v)&&v.slice(1).split('/').every(s=>s!==''&&s!=='.'&&s!=='..');
+function persistentScope(tool:string,v:unknown,baseDigest:string):LinuxPersistentScope|null {
+ if(!object(v)||!exactKeys(v,['authorized_roots','constraints'])||!Array.isArray(v.authorized_roots)||!object(v.constraints)||
+  !exactKeys(v.constraints,['access_boundary','native_policy_digest','confirmation_mode','scope_digest']))return null;
+ const c=v.constraints,roots=v.authorized_roots;
+ if(c.confirmation_mode!=='persistent_scoped_effect_v1'||typeof c.native_policy_digest!=='string'||!HEX.test(c.native_policy_digest)||c.native_policy_digest===baseDigest||
+   typeof c.scope_digest!=='string'||!HEX.test(c.scope_digest))return null;
+ if(scopedFileEffects.has(tool)){
+  if(c.access_boundary!=='confined_roots'||roots.length<1||roots.length>8||!roots.every(confinedRoot)||new Set(roots).size!==roots.length)return null;
+ }else if(tool==='start_process'){
+  if(c.access_boundary!=='native_local_machine'||roots.length!==0)return null;
+ }else return null;
+ return {authorized_roots:[...roots],constraints:{access_boundary:c.access_boundary as LinuxPersistentScope['constraints']['access_boundary'],
+ native_policy_digest:c.native_policy_digest,confirmation_mode:'persistent_scoped_effect_v1',scope_digest:c.scope_digest}};
+}
 
 export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin?:string):Snapshot|null {
  if(!releasePin||!HEX.test(releasePin)||!UUID.test(sessionId)||!object(caps)||
@@ -57,8 +75,8 @@ export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin
     native.motor_manifest_sha256!==releasePin||native.native_session_id!==sessionId||
     typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||
     !Array.isArray(native.policies)||!Array.isArray(native.proofs)) return null;
- const profile:LinuxNativeProfile=native.policy_profile===undefined?'linux-native-v1':'linux-native-v2';
- if(native.policy_profile!==undefined&&native.policy_profile!=='linux-native-v2')return null;
+ const profile:LinuxNativeProfile=native.policy_profile===undefined?'linux-native-v1':native.policy_profile==='linux-native-v3'?'linux-native-v3':'linux-native-v2';
+ if(native.policy_profile!==undefined&&native.policy_profile!=='linux-native-v2'&&native.policy_profile!=='linux-native-v3')return null;
  const allowed=profile==='linux-native-v1'?linuxTools:linuxV2Tools;
  if(profile==='linux-native-v1'?native.policies.length!==allowed.size||native.proofs.length>24:
   native.policies.length<1||native.policies.length>allowed.size||native.proofs.length>40)return null;
@@ -70,8 +88,11 @@ export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin
     typeof p.constraints.native_policy_digest!=='string'||!HEX.test(p.constraints.native_policy_digest)) return null;
   const def=defs.get(p.tool);
   if(!def||p.schema_digest!==def.schemaDigest||p.guard!==def.guard)return null;
+  const advertised=Object.prototype.hasOwnProperty.call(p,'persistent_scope');
+  const scoped=advertised&&profile==='linux-native-v3'?persistentScope(p.tool,p.persistent_scope,p.constraints.native_policy_digest):null;
+  if(advertised&&!scoped)return null;
   policies.set(p.tool,{tool:p.tool,authorized_roots:[],linuxProfile:profile,
-    constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest}});
+    constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest},...(scoped?{persistentScope:scoped}:{})});
  }
  return {policies,proofs:native.proofs};
 }
@@ -116,8 +137,10 @@ export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,re
   if(p.clientId!==CLIENT||p.resource!==RESOURCE||!Array.isArray(p.scopes)||p.scopes.length!==1||p.scopes[0]!=='mcp.tools'||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now()||!UUID.test(p.grantId))return null;
   const snap=await snapshot(p);if(!snap||!snap.policies.has(row.name)||!HEX.test(row.policyDigest))return null;
   const def=defs.get(row.name);if(!def||def.schemaDigest!==row.schemaDigest||def.guard!==row.guard||def.effect!==row.effect)return null;
-  const matches=snap.proofs.filter(x=>object(x)&&x.grant_id===p.grantId&&x.tool===row.name&&x.policy_digest===row.policyDigest&&x.schema_digest===row.schemaDigest&&x.guard===row.guard&&x.native_policy_digest===snap.policies.get(row.name)!.constraints.native_policy_digest);
-  const linuxProfile=snap.policies.get(row.name)?.linuxProfile;
+  const current=snap.policies.get(row.name)!;
+  const matches=snap.proofs.filter(x=>object(x)&&x.grant_id===p.grantId&&x.tool===row.name&&x.policy_digest===row.policyDigest&&x.schema_digest===row.schemaDigest&&x.guard===row.guard&&
+   (x.native_policy_digest===current.constraints.native_policy_digest||(current.linuxProfile==='linux-native-v3'&&current.persistentScope!==undefined&&x.native_policy_digest===current.persistentScope.constraints.native_policy_digest)));
+  const linuxProfile=current.linuxProfile;
   return matches.length===1?{policyDigest:row.policyDigest,schemaDigest:row.schemaDigest,guard:row.guard,...(linuxProfile?{linuxProfile}:{})}:null;
  }
  return {exactToolsets:{async resolvePolicySet(c:Context){const s=await snapshot(c);return s?[...s.policies.values()]:null;}},exactReadiness:{nativeProof,async projectResult(p:Principal,row:Row,value:unknown){

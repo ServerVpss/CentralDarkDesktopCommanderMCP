@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { consumeLinuxPermit, digestPattern, uuidPattern, writeLinuxReview, clearLinuxReview } from "./linux-local-approval.mjs";
 import { LINUX_NATIVE_V1, LINUX_NATIVE_V2, inheritedLinuxIdentity, snapshotV2, canonicalV2Arguments } from "./linux-native-policy-v2.mjs";
+import { LINUX_NATIVE_V3, PERSISTENT_MODE, PERSISTENT_SOURCE, readContinuousScope, continuousVariants, continuousCheckedArgs } from "./linux-continuous-scope.mjs";
 import { validateLinuxNativeToolArgs } from "../dist/commander-remote-tool-policy-preflight.mjs";
 import { SERVER_ORIGIN } from "./remote-config.mjs";
 
@@ -185,13 +186,30 @@ export function createLinuxExactExecutor({
   let queueReady = false;
   let activeWork=false;
 
-  const requiresConfirmation=name=>v2 ? ["write_file","edit_block","start_process"].includes(name) : name==="start_process";
+  const isEffect=name=>v2 ? ["write_file","edit_block","start_process"].includes(name) : name==="start_process";
+  const scopedPolicy=p=>p?.constraints?.confirmation_mode===PERSISTENT_MODE;
+  const requiresConfirmation=(name,policy)=>isEffect(name)&&!scopedPolicy(policy);
+  function policyMatches(p){
+    return object(p)&&policies.has(p.tool)&&(equals(policies.get(p.tool),policyRecord(p))||
+      !!nativeSnapshot?.variants.get(p.tool)&&equals(nativeSnapshot.variants.get(p.tool),policyRecord(p)));
+  }
+  function advertised(snapshot){
+    return [...snapshot.policies.values()].map(p=>{
+      const variant=snapshot.variants.get(p.tool);
+      return variant?{...p,persistent_scope:{authorized_roots:variant.authorized_roots,constraints:variant.constraints}}:p;
+    });
+  }
+  async function nativePolicy(){
+    const currentIdentity=identity(),snapshot=await snapshotV2(await getEngine(),definitions,pin,currentIdentity,sessionFile);
+    const scope=readContinuousScope(sessionFile,getSession(),currentIdentity),variants=continuousVariants(snapshot,scope);
+    return {...snapshot,scope,variants};
+  }
   async function currentNativePolicy(){
     if(!v2)return true;
     try{
-      const snapshot=await snapshotV2(await getEngine(),definitions,pin,identity(),sessionFile);
+      const snapshot=await nativePolicy();
       if(!nativeSnapshot||snapshot.digest!==nativeSnapshot.digest||
-         !equals([...snapshot.policies.values()],[...policies.values()]))throw Error("LINUX_NATIVE_POLICY_CHANGED");
+         !equals(advertised(snapshot),advertised(nativeSnapshot)))throw Error("LINUX_NATIVE_POLICY_CHANGED");
       return true;
     }catch{
       incarnation=null;queueReady=false;policies=new Map();nativeSnapshot=null;
@@ -200,10 +218,17 @@ export function createLinuxExactExecutor({
       return false;
     }
   }
-  async function validatedArgs(name,args){
+  async function validatedArgs(name,args,policy){
     if(!v2){const legacy=terminalToolArgs(name,args,fileGuard);return legacy?{args:legacy,target:null}:null;}
     if(!nativeSnapshot||!validateLinuxNativeToolArgs(name,args,profile))return {rejection:"input_rejected"};
-    try{return await canonicalV2Arguments(name,args,nativeSnapshot);}
+    try{
+      const checked=await canonicalV2Arguments(name,args,nativeSnapshot);
+      if(scopedPolicy(policy)){
+        const restricted=continuousCheckedArgs(name,args,checked,nativeSnapshot.scope);
+        return restricted||{rejection:"local_policy_rejected"};
+      }
+      return checked;
+    }
     catch(error){
       const code=error?.code;
       return {rejection:code==="LINUX_NATIVE_PATH_DENIED"?"local_policy_rejected":
@@ -223,9 +248,8 @@ export function createLinuxExactExecutor({
       getSession().binding_mode === "persistent" && Array.isArray(value.policies) &&
       value.policies.length > 0 && value.policies.length <= policies.size &&
       new Set(value.policies.map(p => p?.tool)).size === value.policies.length &&
-      value.policies.every(p => object(p) && policies.has(p.tool) &&
-        equals(policies.get(p.tool),policyRecord(p)) && hex(p.policy_digest) &&
-        p.requires_confirmation === requiresConfirmation(p.tool)) &&
+      value.policies.every(p => policyMatches(p) && hex(p.policy_digest) &&
+        p.requires_confirmation === requiresConfirmation(p.tool,p)) &&
       validDocument(value.canonical_toolset,value.set_digest,toolsetDocument(value));
   }
 
@@ -249,8 +273,8 @@ export function createLinuxExactExecutor({
     return {runtime:runtimeType,remote_execution:"not_verified",notepad_start_optin:false,
       motor_handshake_verified:!!incarnation,tools_list_verified:!!incarnation,queue_consumer_ready:!!incarnation && !!boundSession,
       ...(incarnation && boundSession ? {...(policies.has("list_processes")?{granted_tool:"list_processes"}:{}),exact_native:{
-        protocol,...(v2?{policy_profile:profile}:{}),motor_manifest_sha256:pin,channel_verified:true,motor_incarnation:incarnation,
-        native_session_id:boundSession,policies:[...policies.values()],proofs:deviceProofs(),
+        protocol,...(v2?{policy_profile:nativeSnapshot?.variants.size?LINUX_NATIVE_V3:profile}:{}),motor_manifest_sha256:pin,channel_verified:true,motor_incarnation:incarnation,
+        native_session_id:boundSession,policies:v2?advertised(nativeSnapshot):[...policies.values()],proofs:deviceProofs(),
       }} : {})};
   }
 
@@ -261,7 +285,7 @@ export function createLinuxExactExecutor({
       if(incarnation){if(v2)await currentNativePolicy();return;}
       const engine = await getEngine();
       if(v2){
-        nativeSnapshot=await snapshotV2(engine,definitions,pin,identity(),sessionFile);
+        nativeSnapshot=await nativePolicy();
         policies=nativeSnapshot.policies;
       }else{
         const listed = await engine.listTools();
@@ -344,12 +368,18 @@ export function createLinuxExactExecutor({
       }
       if (intent && (intent.consent_id !== id || intent.set_digest !== proposal.set_digest ||
           intent.native_session_id !== boundSession)) continue;
+      // Automatic native confirmation is truthful only after prior owner
+      // scope selection AND the same owner's exact browser toolset selection.
+      const priorScope=proposal.policies.some(scopedPolicy)&&proposal.policies.every(p=>!isEffect(p.tool)||scopedPolicy(p));
+      const source=priorScope?PERSISTENT_SOURCE:null;
+      if(intent&&(intent.authorization_source??null)!==source)continue;
       if (!intent) {
-        if (proposal.decision !== "pending" || !localApproval("toolset",{id,digest:proposal.set_digest},
-          proposal.consent_expires_at,proposal.policies.map(p => p.tool).join(", "))) continue;
+        if (proposal.decision !== "pending" || (!priorScope&&!localApproval("toolset",{id,digest:proposal.set_digest},
+          proposal.consent_expires_at,proposal.policies.map(p => p.tool).join(", ")))) continue;
         saveSession({linux_exact_intent:{consent_id:id,set_digest:proposal.set_digest,native_session_id:boundSession,
-          expires_at:proposal.consent_expires_at}});
+          expires_at:proposal.consent_expires_at,...(source?{authorization_source:source}:{})}});
       }
+      if(v2&&!await currentNativePolicy())return;
       const result = await request(path+"/confirm",{set_digest:proposal.set_digest,confirm:true,local_policy_ok:true},signal);
       if (result?.decision !== "approved" || result.consent_id !== id || result.grant_id !== id) continue;
       const receipt = {...toolsetDocument(proposal),native_session_id:boundSession,
@@ -384,13 +414,14 @@ export function createLinuxExactExecutor({
       if(v2&&!await currentNativePolicy())return;
       if (!preflightValid(proposal,id,name,"pending")) continue;
       const digests = {args_digest:proposal.args_digest,policy_digest:proposal.policy_digest};
-      const preflight=await validatedArgs(name,proposal.args);
+      const preflight=await validatedArgs(name,proposal.args,proposal);
       if (!preflight||preflight.rejection) {
         await request(path+"/decide",{...digests,approve:false,guard_ok:false,local_confirmation:false},signal);
         event("Escopo Linux recusado para " + name + ", reserva " + id + ".");
         continue;
       }
       const effect = proposal.requires_confirmation;
+      const scoped=scopedPolicy(proposal);
       const binding={id,digest:proposal.args_digest,policyDigest:proposal.policy_digest};
       if(effect){
         if(v2){
@@ -404,11 +435,15 @@ export function createLinuxExactExecutor({
           clearReview(binding);
         }else if(!localApproval("hostname",binding,proposal.deadline,"uma execução de /usr/bin/hostname"))continue;
       }
+      // No scope consent is converted to a fake one-use local confirmation.
+      if(v2&&!await currentNativePolicy())return;
+      const rechecked=await validatedArgs(name,proposal.args,proposal);
+      if(!rechecked||rechecked.rejection||rechecked.target!==preflight.target)continue;
       const decision = await request(path+"/decide",{...digests,approve:true,guard_ok:true,local_confirmation:effect},signal);
       if (decision?.reservation_id !== id || decision.decision !== "approved" || decision.call_id !== id) continue;
       const claimEnvelope = await request(path+"/claim",digests,signal,true);
       const claim = claimEnvelope?.data;
-      if (!preflightValid(claim,id,name,"approved") || !uuid(claim.claim_id) || claim.call_id !== id ||
+      if (!preflightValid(claim,id,name,"approved") || (scoped&&claim.authorization_source!==PERSISTENT_SOURCE) || !uuid(claim.claim_id) || claim.call_id !== id ||
           claim.tool_name !== name || !equals(claim.tool_args,proposal.args) || !equals(claim.args,proposal.args) ||
           claim.canonical_args !== proposal.canonical_args || claim.canonical_policy !== proposal.canonical_policy ||
           claim.args_digest !== digests.args_digest || claim.policy_digest !== digests.policy_digest ||
@@ -419,7 +454,7 @@ export function createLinuxExactExecutor({
       const started = elapsed();
       try {
         const policyCurrent=!v2||await currentNativePolicy();
-        const checked=policyCurrent?await validatedArgs(name,claim.tool_args):null;
+        const checked=policyCurrent?await validatedArgs(name,claim.tool_args,claim):null;
         if(checked&&!checked.rejection&&(!v2||checked.target===preflight.target)&&queueReady&&!signal?.aborted&&Date.parse(claim.timeout_at)>now()) {
           const raw = await (await getEngine()).callTool(name,checked.args);
           result = v2?boundedV2Result(raw,name,localHostname):boundedResult(raw,name,localHostname);

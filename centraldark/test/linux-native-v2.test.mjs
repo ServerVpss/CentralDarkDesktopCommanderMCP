@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,randomUUID} from "node:crypto";
 import {readFileSync,writeFileSync,mkdirSync,chmodSync,existsSync,symlinkSync,linkSync,mkdtempSync,rmSync} from "node:fs";
 import {join} from "node:path";
+import {prepareContinuousScope,saveContinuousScope,readContinuousScope,revokeContinuousScope,continuousVariants,continuousCheckedArgs,PERSISTENT_SOURCE} from "../linux-continuous-scope.mjs";
 import {tmpdir} from "node:os";
 import {createLinuxExactExecutor} from "../linux-exact-executor.mjs";
 import {writeLinuxPermit,readLinuxReview,writeLinuxReview,clearLinuxReview,consumeLinuxPermit} from "../linux-local-approval.mjs";
@@ -89,12 +90,16 @@ async function realEngine(path){
   return {listTools:()=>client.listTools(),callTool:(name,args)=>client.callTool({name,arguments:args},undefined,{timeout:30000}),close:()=>client.close()};
 }
 
-async function fixture(engine,sessionFile){
+async function fixture(engine,sessionFile,continuousRoot=null){
   let session={device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent",token:"X".repeat(43)};
   const identity={device_id:session.device_id,owner_id:session.owner_user_id,native_session_id:randomUUID(),
     request_session_id:randomUUID(),scope:"mcp.tools",client_id:"https://chatgpt.com/oauth/client.json",resource:origin+"/api/mcp"};
   const ownerScope={...identity};delete ownerScope.scope;
-  const consentId=randomUUID();let toolset,pending=[],proposal,confirmed=false,claimHook=null;
+  const consentId=randomUUID();let toolset,pending=[],proposal,confirmed=false,claimHook=null,toolsetEnabled=!continuousRoot,claimSource=true;
+  if(continuousRoot){
+    const record=prepareContinuousScope(sessionFile,session,inheritedLinuxIdentity(),[continuousRoot],["/usr/bin/id -u"]);
+    saveContinuousScope(sessionFile,session,inheritedLinuxIdentity(),record);
+  }
   const activity={calls:[],events:[],finishes:[],decisions:[],native:[]};
   const wrapped={listTools:()=>engine.listTools(),callTool:async(name,args)=>{if(name!=="get_config")activity.native.push(name);return engine.callTool(name,args);}};
   const opts={profile:"linux-native-v2",manifestBytes:manifest,sessionFile,getSession:()=>session,saveSession:delta=>{session={...session,...delta};},getEngine:async()=>wrapped,closeEngine:async()=>{},event:m=>activity.events.push(m),
@@ -103,22 +108,25 @@ async function fixture(engine,sessionFile){
       const path=url.pathname,data=request.body?JSON.parse(request.body):null;
       activity.calls.push(path);
       const reply=(data,headers)=>Response.json({ok:true,data},headers?{headers}:undefined);
-      if(path==="/device/toolsets/pending")return reply(confirmed?[]:[{consent_id:consentId}]);
+      if(path==="/device/toolsets/pending")return reply(confirmed||!toolsetEnabled?[]:[{consent_id:consentId}]);
       if(path==="/device/toolsets/"+consentId+"/preflight")return reply(toolset);
       if(path==="/device/toolsets/"+consentId+"/confirm"){assert.deepEqual(data,{set_digest:toolset.set_digest,confirm:true,local_policy_ok:true});confirmed=true;return reply({consent_id:consentId,decision:"approved",grant_id:consentId});}
       if(path==="/device/calls/approvals")return reply(pending);
       const base="/device/calls/"+proposal?.reservation_id;
       if(path===base+"/preflight")return reply(proposal);
       if(path===base+"/decide"){activity.decisions.push(data);if(!data.approve)pending=[];return reply({reservation_id:proposal.reservation_id,decision:data.approve?"approved":"denied",call_id:data.approve?proposal.reservation_id:null});}
-      if(path===base+"/claim"){assert.deepEqual(data,{args_digest:proposal.args_digest,policy_digest:proposal.policy_digest});claimHook?.();return reply({...proposal,decision:"approved",call_id:proposal.reservation_id,claim_id:randomUUID(),tool_name:proposal.tool,tool_args:proposal.args,timeout_at:new Date(Date.now()+30000).toISOString()},{"X-CentralDark-Native-Receipt-Version":"native_dispatch_v2"});}
+      if(path===base+"/claim"){assert.deepEqual(data,{args_digest:proposal.args_digest,policy_digest:proposal.policy_digest});claimHook?.();return reply({...proposal,decision:"approved",call_id:proposal.reservation_id,claim_id:randomUUID(),tool_name:proposal.tool,tool_args:proposal.args,timeout_at:new Date(Date.now()+30000).toISOString(),...(continuousRoot&&claimSource&&proposal.constraints.confirmation_mode?{authorization_source:PERSISTENT_SOURCE}:{})},{"X-CentralDark-Native-Receipt-Version":"native_dispatch_v2"});}
       if(path===base+"/finish"){activity.finishes.push(data);pending=[];return reply(true);}
       throw Error("unexpected fixture route");
     }};
   let executor=createLinuxExactExecutor(opts);
   const beat=()=>executor.heartbeat({device_id:identity.device_id,owner_binding:"matched",native_session_id:identity.native_session_id,queue_ready:true});
   await executor.probe();beat();
-  const caps=executor.capabilities();assert.equal(caps.exact_native.policy_profile,"linux-native-v2");
-  const policies=caps.exact_native.policies.map(p=>({...p,requires_confirmation:["write_file","edit_block","start_process"].includes(p.tool),policy_digest:hash(JSON.stringify(p))}));
+  const caps=executor.capabilities();assert.equal(caps.exact_native.policy_profile,continuousRoot?"linux-native-v3":"linux-native-v2");
+  const policies=caps.exact_native.policies.map(({persistent_scope,...base})=>{
+    const p=continuousRoot&&persistent_scope?{...base,...persistent_scope}:base;
+    return {...p,requires_confirmation:["write_file","edit_block","start_process"].includes(p.tool)&&!p.constraints.confirmation_mode,policy_digest:hash(JSON.stringify(p))};
+  });
   const browserDoc={...ownerScope,scope:"mcp.tools"};delete browserDoc.native_session_id;
   const doc={...browserDoc,consent_id:consentId,duration:"persistent",policies};
   toolset={...doc,native_session_id:identity.native_session_id,canonical_toolset:JSON.stringify(doc),set_digest:hash(JSON.stringify(doc)),decision:"pending",consent_expires_at:new Date(Date.now()+120000).toISOString()};
@@ -133,7 +141,7 @@ async function fixture(engine,sessionFile){
     writeLinuxPermit(sessionFile,"operation",binding);
   };
   return {activity,call,permit,session:()=>session,caps:()=>executor.capabilities(),
-    poll:()=>executor.poll(),grant:()=>writeLinuxPermit(sessionFile,"toolset",{id:consentId,digest:toolset.set_digest}),
+    enableToolset(){toolsetEnabled=true;},setClaimSource(v){claimSource=v;},poll:()=>executor.poll(),grant:()=>writeLinuxPermit(sessionFile,"toolset",{id:consentId,digest:toolset.set_digest}),
     async restart(){executor=createLinuxExactExecutor(opts);await executor.probe();beat();}};
 }
 
@@ -188,4 +196,77 @@ test("real motor exact Linux root/common file read/create/edit/terminal, no unau
     assert.ok(!ctx.activity.events.join("\n").includes("CENTRALDARK_FIXTURE_CONTENT"));
     console.log(JSON.stringify({uid:process.geteuid(),gid:process.getegid(),nnprivs:inheritedLinuxIdentity().noNewPrivs,tools:names,realOperations:ctx.activity.native,receipts:ctx.activity.finishes.map(x=>x.native_receipt.outcome),restart:true}));
   }finally{await engine.close();}
+});
+
+test("continuous owner scope rejects outside roots, arbitrary commands, symlink/hardlink/special files, stale owner and revocation",async()=>{
+  const base=mkdtempSync(join(tmpdir(),"cd-continuous-unit-"));
+  try{
+    const project=join(base,"project"),state=join(base,"state"),outside=join(base,"outside");for(const d of [project,state,outside])mkdirSync(d,{mode:0o700});
+    const sessionFile=join(state,"session.json"),session={device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent"},identity=inheritedLinuxIdentity();
+    const record=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u"]);
+    saveContinuousScope(sessionFile,session,identity,record);
+    assert.deepEqual(readContinuousScope(sessionFile,session,identity),record);
+    assert.equal(readContinuousScope(sessionFile,{...session,owner_user_id:randomUUID()},identity),null);
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,["/"],[]));
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u; /usr/bin/id"]));
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/bash -c id"]));
+    assert.throws(()=>prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id --exec=x"]));
+    const configurable=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/true"]);
+    assert.equal(configurable.commands[0].command,"/usr/bin/true");
+    const snapshot=await snapshotV2(mockedEngine(),definitions,hash(manifest),identity,sessionFile);
+    const variants=continuousVariants(snapshot,record);
+    assert.equal(variants.get("write_file").constraints.confirmation_mode,"persistent_scoped_effect_v1");
+    assert.deepEqual(variants.get("write_file").authorized_roots,[project]);
+    const normal=join(project,"ordinary.txt"),other=join(outside,"other.txt");
+    const check=async(path)=>{const args={path,content:"test"};return continuousCheckedArgs("write_file",args,await canonicalV2Arguments("write_file",args,snapshot),record);};
+    assert.ok(await check(normal));assert.equal(await check(other),null);
+    writeFileSync(normal,"known");linkSync(normal,join(project,"alias"));assert.equal(await check(normal),null);
+    symlinkSync(other,join(project,"symlink"));assert.equal(await check(join(project,"symlink")),null);
+    assert.equal(await check(project),null);
+    const command={command:"/usr/bin/id -u",timeout_ms:3000};
+    assert.equal(continuousCheckedArgs("start_process",command,{args:command,target:null},record).args.shell,"/bin/sh");
+    assert.equal(continuousCheckedArgs("start_process",{...command,command:"/usr/bin/id -g"},{args:command,target:null},record),null);
+    assert.equal(continuousCheckedArgs("start_process",{...command,shell:"/bin/bash"},{args:command,target:null},record),null);
+    revokeContinuousScope(sessionFile);assert.equal(readContinuousScope(sessionFile,session,identity),null);
+    const replacement=prepareContinuousScope(sessionFile,session,identity,[project],["/usr/bin/id -u"]);
+    assert.notEqual(replacement.nonce,record.nonce);
+    assert.notEqual(continuousVariants(snapshot,replacement).get("write_file").constraints.native_policy_digest,variants.get("write_file").constraints.native_policy_digest);
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+const continuousFixture=process.env.CD_LINUX_V3_TEST_FILES;
+test("real motor continuous scope: one owner selection, exact writes/edit/command, denial, no replay and revocation",{skip:!enginePath||!continuousFixture},async()=>{
+ const engine=await realEngine(enginePath);
+ try{
+   const base=continuousFixture,project=join(base,"project"),state=join(base,"state"),outside=join(base,"outside");
+   for(const d of [project,state,outside])mkdirSync(d,{mode:0o700});
+   const sessionFile=join(state,"session.json"),seed=join(project,"seed.txt"),created=join(project,"created.txt"),outsidePath=join(outside,"denied.txt");
+   writeFileSync(seed,"CONTINUOUS_FIXTURE_READ");
+   const ctx=await fixture(engine,sessionFile,project);
+   ctx.call("write_file",{path:created,content:"alpha"});await ctx.poll();assert.equal(existsSync(created),false);
+   assert.equal(ctx.activity.native.length,0);assert.equal(ctx.caps().exact_native.proofs.length,0);
+   ctx.enableToolset();await ctx.poll();assert.equal(ctx.caps().exact_native.proofs.length,5);
+   // Existing pending write can proceed after exact browser selection, no SIM or permit.
+   assert.equal(readFileSync(created,"utf8"),"alpha");assert.equal(ctx.activity.decisions.at(-1).local_confirmation,false);
+   ctx.call("read_file",{path:seed});await ctx.poll();assert.match(JSON.stringify(ctx.activity.finishes.at(-1).result),/CONTINUOUS_FIXTURE_READ/);
+   ctx.call("edit_block",{file_path:created,old_string:"alpha",new_string:"beta",expected_replacements:1});await ctx.poll();
+   assert.equal(readFileSync(created,"utf8"),"beta");assert.equal(ctx.activity.decisions.at(-1).local_confirmation,false);
+   await ctx.poll();assert.equal(ctx.activity.native.filter(n=>n==="edit_block").length,1);
+   ctx.call("write_file",{path:outsidePath,content:"no"});await ctx.poll();assert.equal(existsSync(outsidePath),false);assert.equal(ctx.activity.decisions.at(-1).approve,false);
+   ctx.call("start_process",{command:"/usr/bin/id -g",timeout_ms:3000});await ctx.poll();assert.equal(ctx.activity.decisions.at(-1).approve,false);
+   ctx.call("start_process",{command:"/usr/bin/id -u",timeout_ms:3000});await ctx.poll();
+   assert.equal(ctx.activity.finishes.at(-1).status,"completed");assert.equal(ctx.activity.decisions.at(-1).local_confirmation,false);
+   assert.match(ctx.activity.finishes.at(-1).result.content.map(x=>x.text).join("\n"),new RegExp("(^|\\n)"+process.geteuid()+"(\\r?\\n|$)"));
+   const before=ctx.activity.native.length;
+   ctx.setClaimSource(false);ctx.call("write_file",{path:join(project,"bad-claim.txt"),content:"no"});await ctx.poll();
+   assert.equal(ctx.activity.native.length,before);assert.equal(existsSync(join(project,"bad-claim.txt")),false);
+   ctx.setClaimSource(true);await ctx.restart();assert.equal(ctx.caps().exact_native.proofs.length,5);
+   const last=ctx.activity.native.length;
+   ctx.call("write_file",{path:join(project,"revoked.txt"),content:"no"},()=>revokeContinuousScope(sessionFile));await ctx.poll();
+   assert.equal(ctx.activity.native.length,last);assert.equal(existsSync(join(project,"revoked.txt")),false);
+   await ctx.restart();assert.equal(ctx.caps().exact_native.policy_profile,"linux-native-v2");
+   assert.equal(ctx.caps().exact_native.proofs.some(p=>["write_file","edit_block","start_process"].includes(p.tool)),false);
+   assert.ok(!ctx.activity.events.join("\n").includes("CONTINUOUS_FIXTURE_READ"));
+   console.log(JSON.stringify({uid:process.geteuid(),gid:process.getegid(),noNewPrivs:inheritedLinuxIdentity().noNewPrivs,actual:ctx.activity.native,scopeRevoked:true,exactNoReplay:true}));
+ }finally{await engine.close();}
 });

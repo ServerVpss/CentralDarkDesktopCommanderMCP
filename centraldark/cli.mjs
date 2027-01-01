@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { SERVER_ORIGIN, SUPABASE_ORIGIN, checkRemoteConfig } from "./remote-config.mjs";
 import { runPairingTest } from "./pairing-test.mjs";
-import { connectDevice } from "./device-session.mjs";
+import { connectDevice, defaultSessionFile, fileStorage } from "./device-session.mjs";
 
 const help = `CentralDark Desktop Commander MCP
 
@@ -10,6 +10,9 @@ Uso:
   desktop-commander remote --pair-test  Confirmar pareamento e revogar sessão de teste
   desktop-commander remote --enroll  Autorizar um dispositivo Linux no terminal e confirmar a sessão
   desktop-commander remote --resume  Reusar uma sessão Linux existente em segundo plano
+  desktop-commander remote --continuous-access  Escolher acesso contínuo local
+  desktop-commander remote --continuous-status  Ver o acesso contínuo local
+  desktop-commander remote --continuous-disable  Desativar acesso contínuo sem desvincular
   desktop-commander remote --notepad-inventory  Observar janelas locais sem alterá-las
   desktop-commander remote --notepad-policy allow|deny  Gravar política local do Notepad uma vez (cliente parado)
   desktop-commander remote --help    Exibir esta ajuda
@@ -27,6 +30,42 @@ const args = process.argv.slice(2);
 if (!args.length || args.length === 1 && ["--help", "-h"].includes(args[0]) ||
     args[0] === "remote" && args.length === 2 && ["--help", "-h"].includes(args[1])) {
   console.log(help);
+} else if (args.length===2&&args[0]==="remote"&&["--continuous-access","--continuous-status","--continuous-disable"].includes(args[1])) {
+  try {
+    const { readContinuousScope, prepareContinuousScope, saveContinuousScope, revokeContinuousScope }=await import("./linux-continuous-scope.mjs");
+    const { inheritedLinuxIdentity }=await import("./linux-native-policy-v2.mjs");
+    if(process.platform!=="linux")throw Error("Acesso contínuo disponível somente no Linux.");
+    const file=defaultSessionFile(),session=fileStorage(file).load(),identity=inheritedLinuxIdentity();
+    if(!session||session.binding_mode!=="persistent")throw Error("Vincule o dispositivo primeiro.");
+    const state=readContinuousScope(file,session,identity);
+    if(args[1]==="--continuous-status"){
+      console.log("Acesso contínuo: "+(state?"Configuração local confirmada; a conexão deve selecionar estas permissões":"Desligado ou não confirmado"));
+      if(state){console.log("Pastas: "+state.roots.length+"; comandos: "+state.commands.length);if(process.stdin.isTTY&&process.stdout.isTTY){console.log(JSON.stringify(state.roots.map(x=>x.path)));console.log(JSON.stringify(state.commands.map(x=>x.command)));}}
+    }else{
+      if(!process.stdin.isTTY||!process.stdout.isTTY)throw Error("Abra o menu em um terminal local interativo como o usuário do serviço.");
+      const {createInterface}=await import("node:readline/promises");
+      const input=createInterface({input:process.stdin,output:process.stdout});
+      try{
+        if(args[1]==="--continuous-disable"){
+          if(await input.question("Desativar acesso contínuo sem remover o vínculo? [s/N] ")==="s"){revokeContinuousScope(file);console.log("Acesso contínuo local desativado.");}
+          else console.log("Nenhuma alteração.");
+        }else{
+          console.log("Acesso contínuo. Executando como "+(identity.uid===0?"Administrador":"Usuário comum")+".");
+          console.log("Escolha pastas de projeto específicas e comandos exatos. Fora destas escolhas, a operação será recusada ou exigirá autorização pontual em uma conexão apropriada.");
+          console.log("Dentro dos limites escolhidos não será preciso confirmar cada ação. As regras do computador continuam valendo.");
+          const roots=[],commands=[];
+          for(let i=0;i<8;i++){const value=await input.question("Pasta permitida absoluta (Enter para terminar): ");if(!value)break;roots.push(value);}
+          console.log("Use executáveis reais e argumentos literais, por exemplo /usr/bin/id -u. Scripts, shell composto e comandos de administração exigem revisão pontual.");
+          for(let i=0;i<8;i++){const value=await input.question("Comando permitido exato (Enter para terminar): ");if(!value)break;commands.push(value);}
+          const record=prepareContinuousScope(file,session,identity,roots,commands);
+          console.log("Pastas: "+JSON.stringify(record.roots.map(x=>x.path)));
+          console.log("Comandos: "+JSON.stringify(record.commands.map(x=>x.command)));
+          if(await input.question("Confirmar acesso contínuo? [s/N] ")==="s"){saveContinuousScope(file,session,identity,record);console.log("Acesso local registrado. Selecione estas permissões na conexão do dispositivo.");}
+          else console.log("Nenhuma alteração.");
+        }
+      }finally{input.close();}
+    }
+  }catch(error){console.error("PENDENTE: "+(error instanceof Error?error.message:"Acesso contínuo não confirmado."));process.exitCode=1;}
 } else if (args.length === 2 && args[0] === "remote" && args[1] === "--notepad-inventory") {
   const { observeNotepadWindows } = await import("./notepad-windows.mjs");
   const result = await observeNotepadWindows();
