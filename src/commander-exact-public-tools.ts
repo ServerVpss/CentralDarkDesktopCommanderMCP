@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {nativeOutcomeTerminal,type NativeDispatchOutcome} from './commander-native-receipt.js';
 import {validateRemoteToolArgs,linuxNativeProfileSchema,validateLinuxNativeToolArgs,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
+import {isClientMetadataUrl} from './commander-oauth-client.js';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type Principal={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
 type Grant=Principal&{tool:string;scope:string;active:true;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string;linuxProfile?:LinuxNativeProfile};
@@ -42,7 +43,7 @@ export function publicExactDescriptor(d:Definition,linuxProfile?:LinuxNativeProf
 }
 
 const defs=new Map<string,Definition>(manifest.tools.filter((x:Definition)=>x.policy.remotePotential).map((x:Definition)=>[x.name,x]));
-const CLIENT='https://chatgpt.com/oauth/client.json',RESOURCE='https://mcp.centralldark.com/api/mcp';
+const RESOURCE='https://mcp.centralldark.com/api/mcp';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=(v:string)=>createHash('sha256').update(v).digest('hex');
 const same=(a:Principal,b:Principal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.deviceId===b.deviceId&&a.grantId===b.grantId&&a.resource===b.resource;
@@ -152,7 +153,7 @@ export class CommanderExactPublicTools {
  private now(){return this.o.now?.()??Date.now()}
  private async principal(token:string,session:Principal){
   const p=await bounded(this.o.authenticate(token));
-  if(!p||p.clientId!==CLIENT||p.resource!==RESOURCE||!same(p,session)||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=this.now()||!Array.isArray(p.scopes)||p.scopes.length!==1)return null;
+  if(!p||!isClientMetadataUrl(p.clientId)||p.resource!==RESOURCE||!same(p,session)||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=this.now()||!Array.isArray(p.scopes)||p.scopes.length!==1)return null;
   return p;
  }
  private async exact(token:string,p:Principal,tool:string){

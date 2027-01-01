@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 import fs from 'node:fs';
+import {isClientMetadataUrl,isRedirectUri} from './commander-oauth-client.js';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 const names=new Set<string>(manifest.tools.filter((t:any)=>t.policy.remotePotential).map((t:any)=>t.name));
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -8,7 +9,7 @@ type VerifiedConsent={ownerId:string;sessionId:string;upstreamClientId:string;de
 type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
 type Selected={duration:'lease'|'persistent';tools:string[]};
 type Pending={consent_id:string;set_digest:string;decision:'pending'|'approved'|'denied';grant_id:string|null};
-const validContext=(c:VerifiedConsent)=>[c.ownerId,c.sessionId,c.upstreamClientId,c.deviceId].every(v=>UUID.test(v))&&c.clientId==='https://chatgpt.com/oauth/client.json'&&c.resource==='https://mcp.centralldark.com/api/mcp'&&c.redirect==='https://chatgpt.com/connector_platform_oauth_redirect'&&c.scope==='mcp.tools';
+const validContext=(c:VerifiedConsent)=>[c.ownerId,c.sessionId,c.upstreamClientId,c.deviceId].every(v=>UUID.test(v))&&isClientMetadataUrl(c.clientId)&&isRedirectUri(c.redirect)&&c.resource==='https://mcp.centralldark.com/api/mcp'&&c.scope==='mcp.tools';
 const object=(x:unknown)=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 /** Server-side candidate only. Verify OAuth ticket/origin/cookie/CSRF + owner explicit choice before calling.
  * resolvePolicy must be authoritative, device-specific server policy (not browser-supplied roots/constraints).
