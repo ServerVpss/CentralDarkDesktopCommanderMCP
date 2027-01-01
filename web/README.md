@@ -79,3 +79,65 @@ Publicação e restart não autorizados neste delta. Para homologação, gerar d
 Publicação direta na MAIN autorizada pelo CHEFE; nenhuma nova branch. Restart restrito ao serviço existente, conforme fluxo de publicação. Para homologação, gerar dist pelo builder existente e autorizar os três caminhos exatos no Worker já existente e no Traefik: /admin/provider/read POST/OPTIONS; /device/account/devices GET/OPTIONS; /device/account/devices/revoke POST/OPTIONS. Não expor rotas administrativas legadas. Testes e readback real precisam ser registrados antes de declarar PASS. Fonte visual: portal Desktop Commander aberto na Casa (lista de dispositivos, revogação, reconexão, uso e menu); as telas internas de settings/usage/billing ainda não foram inspecionadas integralmente. NEXT_CURSOR: validar candidato, autorizar publicação, verificar HTTP 401 sem sessão e dados próprios autenticados.
 
 **Recibo de integração:** TypeScript exit 0; portal 16/16, dispositivos 12/12, Worker 11/11, total 39/39 (Casa, candidato b50b9ce). Os três módulos de runtime foram compilados com o TypeScript existente (ES2022, ESNext, source maps), syntax check exit 0; artefatos dist e mapas incluídos no mesmo delta. Aceite do domínio, autenticação real, leitura por conta e consumo continuam dependentes de readback de produção. Nenhuma operação real de revogação executada.
+
+
+---
+
+## Text Shimmer — brilho nas letras
+
+**Decisão do CHEFE — 01/01/2027:** cristalizar a demonstração original aprovada no chat como receita visual reutilizável no Design System CentralDark e no fork comercial CentralDark Desktop Commander MCP. Os pedidos “brilho nas letras”, “efeito que brilha”, “brilho do nosso Design System”, “brilho nas letras do Remote/Commander” e `TextShimmer` devem recuperar esta receita, sem reinventar o efeito.
+
+**Nome técnico:** CSS Text Shimmer Effect — Animated Linear Gradient + Background Clip Text + Keyframe Animation. Brilho estreito que atravessa apenas os glifos, sem animar o fundo do card, sem deslocar o layout e sem bibliotecas ou JavaScript para a animação. A origem é o exemplo CSS produzido e aprovado nesta conversa, não o código interno do ChatGPT.
+
+### Fixture original de referência (não modificar os valores)
+
+```html
+<div class="demo">
+  <div class="shimmer">Estou pensando...</div>
+  <div class="shimmer delay">Analisando as informações...</div>
+  <div class="shimmer delay2">Preparando a resposta...</div>
+</div>
+```
+
+```css
+.demo{padding:24px 18px;display:flex;flex-direction:column;gap:20px;font-family:system-ui,sans-serif;--base:#85858d;--shine:#25252b}
+.shimmer{font-size:17px;font-weight:500;width:max-content;max-width:100%;color:var(--base);background:linear-gradient(105deg,var(--base) 38%,var(--shine) 49%,var(--base) 60%);background-size:250% 100%;background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent;animation:shimmer 2.6s linear infinite}
+.delay{animation-delay:.25s}.delay2{animation-delay:.5s}
+@keyframes shimmer{from{background-position:150% 0}to{background-position:-100% 0}}
+@media(prefers-color-scheme:dark){.demo{--base:#777780;--shine:#ffffff}}
+@media(prefers-reduced-motion:reduce){.shimmer{animation:none;background-position:50% 0}}
+```
+
+**Contrato visual:** 105deg; stops 38% / 49% / 60%; background-size 250% 100%; percurso 150% 0 → -100% 0; 2.6s linear infinite; delays opcionais .25s e .5s. Fonte de referência system-ui, 17px, peso 500. No tema escuro, base #777780 e faixa branca #ffffff; no claro, base #85858d e faixa escura #25252b. Movimento reduzido: animation:none, posição 50% 0. O wrapper e as três linhas formam a bancada visual, não exigem que a aplicação replique seu layout.
+
+### Método de aplicação e aceite
+
+1. Recuperar este contrato e o owner visual/tema ativo do aplicativo; localizar o componente e os tokens existentes. Reusar antes de criar. O componente/utility reutilizável pode se chamar `TextShimmer`; não criar outro design system, engine ou biblioteca.
+2. Para reprodução idêntica, usar os valores da fixture, inclusive o gradiente, duração, easing, largura e direção. Se a pele ativa exigir adaptação de cores ou tipografia, manter a fixture intocada, documentar o delta e não apresentar a adaptação como reprodução 100% idêntica. Escopar classes e variáveis ao componente; não redefinir a paleta global.
+3. Ativar a animação somente enquanto o estado real do agente/operação estiver ativo (pensando, analisando, executando, processando); retirar a classe ou a animação em repouso, conclusão, erro e cancelamento. Não inferir atividade, progresso ou autorização a partir da animação. Respeitar o tema ativo, acessibilidade, contraste e `prefers-reduced-motion`; preservar texto legível quando o movimento estiver reduzido ou o recorte de texto não for suportado. Não anunciar cada frame a leitores de tela.
+4. A regra de movimento infinito é específica para este indicador temporal de atividade real; não altera as proibições existentes de loops decorativos em outros componentes.
+5. Provar no alvo real: brilho atravessa somente as letras; mesma cadência/gradiente da fixture; dimensões sem deslocamento; ausência de animação no estado inativo; temas claro/escuro e reduced-motion; verificar a superfície afetada sem alterar auth, MCP, dados, rotas ou outros componentes. Comparar a receita com a fixture antes de declarar paridade.
+
+### Referências técnicas
+
+- [MDN — linear-gradient](https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient)
+- [MDN — background-clip](https://developer.mozilla.org/en-US/docs/Web/CSS/background-clip)
+- [MDN — background-position](https://developer.mozilla.org/en-US/docs/Web/CSS/background-position)
+- [MDN — background-size](https://developer.mozilla.org/en-US/docs/Web/CSS/background-size)
+- [MDN — animation](https://developer.mozilla.org/en-US/docs/Web/CSS/animation)
+- [MDN — @keyframes](https://developer.mozilla.org/en-US/docs/Web/CSS/@keyframes)
+- [MDN — prefers-color-scheme](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-color-scheme)
+- [MDN — prefers-reduced-motion](https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion)
+
+**Limite da etapa:** receita e decisão documentadas; implementação nos componentes, build, deploy e paridade em runtime ainda dependem de teste no alvo. Não alterar o site/instalação atual por esta cristalização.
+
+**Owner e fonte única do contrato:** [Design System CentralDark — Text Shimmer](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/CONSCIENCIA/ARQUITETURA/DESIGN-SISTEMA.md#text-shimmer--brilho-nas-letras). A fixture acima é uma reprodução de referência desse contrato, não um segundo owner. Consultar o contrato vigente antes de qualquer adaptação. No portal, reusar os tokens e componentes de `web/src/styles.css` e os componentes existentes; no Agente Remoto, o owner local faz a integração.
+
+<!-- #OBSERVACOES#
+@owner: DesktopCommanderMCP / frontend web 
+@doc_ref: web/README.md
+@last_updated: 2027-01-01
+@escopo: registro documental de Text Shimmer aprovado pelo CHEFE; sem alteração de runtime
+@implementado: fixture original HTML/CSS, aliases, referências, método de reuso
+@pendente: consumo pelo componente e prova visual no alvo quando solicitado
+-->
