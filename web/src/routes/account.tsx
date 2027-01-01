@@ -147,7 +147,7 @@ function Devices({ user }: { user: User }) {
       : devices.length === 0 ? <div className="cd-account-empty"><Monitor size={27}/><h3>Nenhum dispositivo vinculado</h3><p>Adicione um dispositivo para começar.</p></div>
       : presence!.devices.map(device => <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border py-4" key={device.device_id}>
         <div className="min-w-0"><strong className="break-all">{presence!.labelFor(device)}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
-        <div className="flex flex-wrap items-center gap-2"><span className={device.status === "online" ? "text-emerald-400" : "cd-account-muted"}>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
+        <div className="flex flex-wrap items-center gap-2"><span data-status={device.status} className={"cd-account-device-status " + (device.status === "online" ? "text-emerald-400" : "cd-account-muted")}><span className="cd-account-status-dot" aria-hidden="true"/>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
         {device.status !== "online" && <AccountButton disabled={busy} onClick={() => setAdding(true)}>Reconectar</AccountButton>}
         <AccountButton disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover vínculo"}</AccountButton></div>
       </div>)}
