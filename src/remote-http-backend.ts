@@ -8,6 +8,7 @@ import {createSupabaseExactToolAdapter} from './commander-supabase-exact-tool-ad
 import {createNativeReadiness} from "./commander-native-readiness.js";
 import {handleNativeToolRoutes} from "./commander-native-tool-routes.js";
 import { PublicCommanderMcpTransport, createSupabaseCommanderMcpQueue } from './mcp-public-transport.js';
+import { COMMANDER_PLAN_ROUTES, handleCommanderPlanRoute } from './commander-metering-admin.js';
 
 const PUBLIC_ORIGIN = 'https://mcp.centralldark.com';
 const SUPABASE_ORIGIN = 'https://supabase.centralldark.com';
@@ -56,11 +57,13 @@ function json(res: ServerResponse, status: number, body: unknown): void {
     res.end(JSON.stringify(body));
 }
 
-function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+function readBody(req: IncomingMessage, maxBytes = Infinity): Promise<Record<string, unknown>> {
     return new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
-        req.on('data', chunk => chunks.push(Buffer.from(chunk)));
+        let size = 0;
+        req.on('data', chunk => { size += Buffer.byteLength(chunk); if (size <= maxBytes) chunks.push(Buffer.from(chunk)); });
         req.on('end', () => {
+            if (size > maxBytes) { reject(new Error('body_too_large')); return; }
             try {
                 const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
                 resolve(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {});
@@ -68,6 +71,28 @@ function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
         });
         req.on('error', reject);
     });
+}
+
+type MeteringReference = {
+    enabled: boolean;
+    reference_calls: number;
+    reference_rate_micros: number;
+    currency: 'USD'|'BRL';
+    version: number;
+    updated_at: string;
+};
+const boundedInteger = (v:unknown,min:number,max:number):v is number =>
+    typeof v==='number' && Number.isSafeInteger(v) && v>=min && v<=max;
+function meteringReference(value:unknown):MeteringReference|null|undefined {
+    if (value===null) return null;
+    if (!value || typeof value!=='object' || Array.isArray(value)) return undefined;
+    const r = value as Record<string,unknown>;
+    if (typeof r.enabled!=='boolean' || !boundedInteger(r.reference_calls,1,10000000) ||
+        !boundedInteger(r.reference_rate_micros,0,1000000000) || (r.currency!=='USD'&&r.currency!=='BRL') ||
+        !boundedInteger(r.version,1,2147483647) || typeof r.updated_at!=='string' || !Number.isFinite(Date.parse(r.updated_at)))
+        return undefined;
+    return {enabled:r.enabled,reference_calls:r.reference_calls,reference_rate_micros:r.reference_rate_micros,
+        currency:r.currency,version:r.version,updated_at:new Date(r.updated_at).toISOString()};
 }
 
 function tokenPayload(token: string): { sub?: string; session_id?: string } | null {
@@ -183,6 +208,108 @@ export class RemoteHttpBackend {
         await this.bindDevice(item);
     }
 
+    // Account usage is a projection of retained remote queue rows, never a billing gate.
+    private async accountUsage(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
+        if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+        if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+        const bearer = /^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+        const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+        if (!owner) return json(res,401,{ok:false,error:'unauthorized'});
+        try {
+            const result = await this.admin.rpc('mcp_commander_account_usage', {
+                p_user:owner.sub,p_session:owner.session_id,
+            }).abortSignal(AbortSignal.timeout(4000));
+            if (result.error) return json(res,result.error.code==='42501'?401:503,{ok:false,error:result.error.code==='42501'?'unauthorized':'account_usage_unavailable'});
+            const row = result.data as Record<string,unknown> | null;
+            if (!row || row.ok!==true || row.user_id!==owner.sub || row.session_id!==owner.session_id ||
+                (row.role!==null && typeof row.role!=='string') || typeof row.as_of!=='string' ||
+                !Number.isFinite(Date.parse(row.as_of)) || !Array.isArray(row.history) || row.history.length!==6)
+                return json(res,503,{ok:false,error:'account_usage_unavailable'});
+            const asOf = new Date(row.as_of);
+            const parts = new Intl.DateTimeFormat('en-US',{timeZone:'America/Bahia',year:'numeric',month:'2-digit'}).formatToParts(asOf);
+            const year = Number(parts.find(p=>p.type==='year')?.value);
+            const month = Number(parts.find(p=>p.type==='month')?.value);
+            const months = Array.from({length:6},(_,i)=>new Date(Date.UTC(year,month-6+i,1)).toISOString().slice(0,7));
+            const isCount = (v:unknown):v is number => typeof v==='number' && Number.isSafeInteger(v) && v>=0;
+            const history: {month:string;calls:number;completed:number}[] = [];
+            for (let i=0;i<months.length;i++) {
+                const item = row.history[i] as Record<string,unknown> | null;
+                if (!item || item.month!==months[i] || !isCount(item.calls) || !isCount(item.completed) || item.completed>item.calls)
+                    return json(res,503,{ok:false,error:'account_usage_unavailable'});
+                history.push({month:months[i],calls:item.calls,completed:item.completed});
+            }
+            if (!Array.isArray(row.comparison_history) || row.comparison_history.length!==6)
+                return json(res,503,{ok:false,error:'account_usage_unavailable'});
+            const utcMonths=Array.from({length:6},(_,i)=>new Date(Date.UTC(asOf.getUTCFullYear(),asOf.getUTCMonth()-5+i,1)).toISOString().slice(0,7));
+            const comparisonHistory:{month:string;calls:number;unclassified_failed:number}[]=[];
+            for(let i=0;i<utcMonths.length;i++) {
+                const item=row.comparison_history[i] as Record<string,unknown>|null;
+                if(!item || item.month!==utcMonths[i] || !isCount(item.calls) || !isCount(item.unclassified_failed))
+                    return json(res,503,{ok:false,error:'account_usage_unavailable'});
+                comparisonHistory.push({month:utcMonths[i],calls:item.calls,unclassified_failed:item.unclassified_failed});
+            }
+            const current = history[history.length-1], comparisonCurrent=comparisonHistory[comparisonHistory.length-1];
+            const simulation = meteringReference(row.simulation);
+            if (simulation===undefined) return json(res,503,{ok:false,error:'account_usage_unavailable'});
+            return json(res,200,{ok:true,scope:'remote_tool_calls',history_basis:'retained_records',timezone:'America/Bahia',
+                as_of:asOf.toISOString(),current_month:current.month,monthly_calls:current.calls,monthly_completed:current.completed,
+                quota:{mode:row.role==='admin'?'unlimited':'unknown',limit:null},history,simulation,
+                comparison:{scope:'confirmed_returned_results',coverage:'confirmed_subset',timezone:'UTC',
+                    current_month:comparisonCurrent.month,monthly_calls:comparisonCurrent.calls,
+                    monthly_unclassified_failed:comparisonCurrent.unclassified_failed,history:comparisonHistory}});
+        } catch { return json(res,503,{ok:false,error:'account_usage_unavailable'}); }
+    }
+
+    private async adminMetering(req:IncomingMessage,res:ServerResponse,url:URL):Promise<void> {
+        if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+        if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+        const bearer = /^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+        const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+        if (!owner) return json(res,401,{ok:false,error:'unauthorized'});
+        let input:Record<string,unknown>|null = null;
+        let args:Record<string,unknown> = {p_user:owner.sub,p_session:owner.session_id};
+        if (req.method==='POST') {
+            if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))
+                return json(res,415,{ok:false,error:'json_required'});
+            if (Number(req.headers['content-length'])>2048) { req.resume(); return json(res,413,{ok:false,error:'body_too_large'}); }
+            try { input=await readBody(req,2048); }
+            catch (e) { return json(res,e instanceof Error&&e.message==='body_too_large'?413:400,{ok:false,error:'invalid_metering_config'}); }
+            if (Object.keys(input).sort().join(',')!=='currency,enabled,expected_version,reference_calls,reference_rate_micros' ||
+                !boundedInteger(input.expected_version,0,2147483646) || typeof input.enabled!=='boolean' ||
+                !boundedInteger(input.reference_calls,1,10000000) || !boundedInteger(input.reference_rate_micros,0,1000000000) ||
+                (input.currency!=='USD'&&input.currency!=='BRL'))
+                return json(res,400,{ok:false,error:'invalid_metering_config'});
+            args = {...args,p_expected_version:input.expected_version,p_enabled:input.enabled,p_reference_calls:input.reference_calls,
+                p_reference_rate_micros:input.reference_rate_micros,p_currency:input.currency};
+        }
+        try {
+            const r=await this.admin.rpc(input?'mcp_commander_metering_save':'mcp_commander_metering_get',args).abortSignal(AbortSignal.timeout(4000));
+            if (r.error) {
+                if (r.error.code==='42501') return json(res,403,{ok:false,error:'admin_required'});
+                if (r.error.code==='40001') return json(res,409,{ok:false,error:'version_conflict'});
+                if (r.error.code==='22023') return json(res,400,{ok:false,error:'invalid_metering_config'});
+                return json(res,503,{ok:false,error:input?'metering_save_unconfirmed':'metering_config_unavailable'});
+            }
+            const row=r.data as Record<string,unknown>|null;
+            const simulation=meteringReference(row?.simulation);
+            if (!row || row.ok!==true || row.user_id!==owner.sub || row.session_id!==owner.session_id ||
+                simulation===undefined || (input && (!simulation || simulation.version!==(input.expected_version as number)+1 ||
+                    simulation.enabled!==input.enabled || simulation.reference_calls!==input.reference_calls ||
+                    simulation.reference_rate_micros!==input.reference_rate_micros || simulation.currency!==input.currency)))
+                return json(res,503,{ok:false,error:input?'metering_save_unconfirmed':'metering_config_unavailable'});
+            return json(res,200,{ok:true,simulation});
+        } catch { return json(res,503,{ok:false,error:input?'metering_save_unconfirmed':'metering_config_unavailable'}); }
+    }
+
+    private accountMeteringOptions(req:IncomingMessage,res:ServerResponse,methods:string):void {
+        const origin=req.headers.origin;
+        if (origin!==undefined && origin!==this.publicOrigin) return json(res,403,{ok:false,error:'invalid_origin'});
+        if (origin) { res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Vary','Origin'); }
+        res.setHeader('Allow',methods);res.setHeader('Access-Control-Allow-Methods',methods);
+        res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, Accept');
+        res.setHeader('Cache-Control','no-store');res.statusCode=204;res.end();
+    }
+
     private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         this.prune();
         const url = new URL(req.url || '/', this.publicOrigin);
@@ -196,6 +323,31 @@ export class RemoteHttpBackend {
         if (req.method === 'GET' && url.pathname === '/api/mcp-info') {
             if (!this.publishableKey) return json(res, 503, { ok: false, error: 'publishable_key_not_configured' });
             return json(res, 200, { protocol: PROTOCOL, supabaseUrl: this.supabaseUrl, supabasePublishableKey: this.publishableKey, pairingOnly: !this.publicMcp, deviceQueue: true });
+        }
+        // Commercial plan metadata routes remain separate from technical tool grants.
+        if (Object.prototype.hasOwnProperty.call(COMMANDER_PLAN_ROUTES,url.pathname)) {
+            const methods:readonly string[]=COMMANDER_PLAN_ROUTES[url.pathname as keyof typeof COMMANDER_PLAN_ROUTES];
+            if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+            if (req.method==='OPTIONS') return this.accountMeteringOptions(req,res,methods.join(', '));
+            if (!req.method || !methods.includes(req.method)) {
+                res.setHeader('Allow',methods.join(', '));return json(res,405,{ok:false,error:'method_not_allowed'});
+            }
+            if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+            const bearer=/^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization||''))?.[1];
+            const owner=bearer?await this.verifiedIdentity(bearer):null;
+            const rpc=(name:string,args:Record<string,unknown>)=>this.admin!.rpc(name,args).abortSignal(AbortSignal.timeout(4000));
+            const result=await handleCommanderPlanRoute(req,url,owner,rpc);
+            if (!result) return json(res,404,{ok:false,error:'not_found'});
+            return json(res,result.status,result.body);
+        }
+        if (url.pathname === '/device/account/usage' || url.pathname === '/admin/commander/metering') {
+            const adminRoute=url.pathname==='/admin/commander/metering';
+            if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+            if (req.method==='OPTIONS') return this.accountMeteringOptions(req,res,adminRoute?'GET, POST, OPTIONS':'GET, OPTIONS');
+            if (req.method==='GET' || (adminRoute && req.method==='POST'))
+                return adminRoute?this.adminMetering(req,res,url):this.accountUsage(req,res,url);
+            res.setHeader('Allow',adminRoute?'GET, POST, OPTIONS':'GET, OPTIONS');
+            return json(res,405,{ok:false,error:'method_not_allowed'});
         }
         // Account portal: read only the verified account's existing paired devices.
         // This endpoint never accepts an owner supplied by the caller and never uses MCP/device grants as account authentication.

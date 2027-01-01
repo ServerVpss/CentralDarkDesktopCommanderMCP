@@ -167,3 +167,34 @@ Reutilizar o componente e os tokens atuais antes de estilizar outra tela. Movime
 **Evidências de implementação:** [modal e recarga](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/b0c221dea2c0032bd0efdeb8f0cc0977a8898760), [pulso](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/566f55b45247ff634e70732f7777f08b37ce00ec), [integrações](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/d5d3e9974a77d0e4fdc6dfc8a7e3c4ef871b1f31), [cartão e menu](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/af183e89523468379390e2e2a156a79f635d6274), [giro](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/cb2dc30c867e34ca7db2bece3841da5e31e2c8bc), [espaçamento móvel](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/9b5b67a9ab3b25d08f7342b32c95df15c138a458), [continuidade e titular](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/4759cc81f6f3e9b6b0327869e1faa0498db8f135), [direção original](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/45dd6d85f021b566226e055fb5948ff9d0976f0d).
 
 **Aceite comprovado no portal:** build watch 33/33; Chrome com dados sintéticos em larguras 320, 520, 570, 827 e 1280px, sem transbordamento horizontal nos escopos verificados; cabeçalho móvel 60px e título a 25px do fim do cabeçalho em viewport alta/baixa; tema claro/escuro e redução de movimento; 13/13 fases do brilho com banda visível em cada tema no rodapé e texto quebrado; duração/fase inicial e final iguais, sem afirmar igualdade pixel a pixel imediatamente antes da emenda no renderer fracionário. Mesma linha e startTime da animação na consulta manual, erro UNKNOWN e isolamento de titular. Nenhuma revogação real executada nos testes. Release verificado: b79ece69d4cb9d9f734bddd2018918df333a7fd9f5f727680e44f48ced1f0d04. Este registro não altera runtime ou mecanismos de autorização.
+
+
+## Uso real e configuração administrativa do Commander — contrato de homologação
+
+**Escopo:** somente o Commander comercial e seus próprios registros. Não cria cobrança, assinatura financeira, bloqueio de chamadas, limite técnico ou nova autorização de ferramentas. A conta administrativa continua ilimitada por papel de usuário verificado; um plano atribuído não muda essa regra. Planos, preços e referências são configuração persistida; não há valor comercial fixo no código nem plano fictício. A primeira referência é salva pelo administrador autenticado (versão esperada 0), sem ator de bootstrap inventado.
+
+### Medição e comparação
+
+- Histórico operacional: registros remotos retidos em `public.mcp_remote_calls`, seis meses calendários na zona `America/Bahia`, pela data de criação. Total de solicitações persistidas e concluídas são medidas distintas. A chave primária e a chave idempotente existentes impedem contagem duplicada da mesma solicitação; registros apagados por cascata de dispositivo não compõem um histórico vitalício. Falha de consulta não vira zero.
+- Comparação oficial simulada: seis meses UTC pela data de conclusão. O subconjunto confirmado conta apenas registros concluídos com resultado não nulo (também exclui JSON null), claim e conclusão comprovados, e exclui ferramentas auxiliares `ping`, `shutdown`, `force_terminate`, `kill_process`, `list_sessions`, `list_processes`, `get_usage_stats` conforme [referência upstream](https://github.com/wonderwhy-er/DesktopCommanderMCP/blob/f293ae3fe2ad17ddee5fa2fdfe0c13caf8834ba4/src/utils/monthly-usage.ts#L30-L40). Timeout e falhas sem execução confirmada não são contados. Falhas terminais genéricas com claim ficam separadas como não classificadas, pois não há prova suficiente de resultado devolvido. A comparação não é fatura oficial, custo de tokens ou gasto real; é um subconjunto confirmado dos registros retidos, possivelmente incompleto.
+- Simulação: uma referência dinâmica (quantidade, preço inteiro em milionésimos da moeda, USD ou BRL, habilitação e versão) multiplica apenas o subconjunto confirmado UTC. Não confundir a referência com cota, preço contratado ou política de cobrança. Sem referência, dados reais permanecem visíveis e estimativa desconhecida. Não inferir ou aplicar cobrança.
+- Configuração, catálogo de planos e atribuições: histórico imutável e revisões com compare-and-swap (CAS). Autoridade deriva do bearer verificado no Supabase e vínculo de sessão existente; admin de fato necessário para alterações. Não aceitar ator no corpo, não ampliar grants, permissões, confirmação local ou motor. A projeção administrativa não expõe identificador do ator do histórico; ele permanece registrado no owner privado.
+
+### Rotas exatas e contratos
+
+`src/remote-http-backend.ts` e `src/commander-metering-admin.ts` reutilizam a autoridade existente e respondem sem cache, filtros arbitrários ou registros brutos. O Worker existente deve encaminhar somente os novos caminhos exatos e métodos listados, preservando o restante da allowlist e o upstream vigente. Nenhum proxy geral ou nova porta.
+
+| Método | Caminho |
+| --- | --- |
+| GET / OPTIONS | /device/account/usage |
+| GET / POST / OPTIONS | /admin/commander/metering |
+| GET / OPTIONS | /device/account/plan |
+| GET / OPTIONS | /admin/commander/plans |
+| POST / OPTIONS | /admin/commander/plans/save |
+| POST / OPTIONS | /admin/commander/assignments |
+| POST / OPTIONS | /admin/commander/assignments/save |
+| POST / OPTIONS | /admin/commander/history |
+
+Migração na ordem: `supabase/migrations/20270101055959_commander_metering_config.sql`, `supabase/migrations/20270101060000_commander_account_usage.sql`, `supabase/migrations/20270101063000_commander_plan_metadata.sql`. RPCs concedidos somente ao service_role; papéis anon e authenticated não acessam as tabelas privadas ou RPCs novos. Alterações administrativas com controle de revisão; conflito não é repetido automaticamente.
+
+**Provas do candidato:** PostgreSQL 17.6 isolado (sem rede ou banco real), seis meses, passagem de mês Bahia e UTC, exclusões e falhas ambíguas, titular e função admin, revisão imutável e CAS concorrente, ACL, paginação. TypeScript 6.0.3 conforme alvo ES2020 do projeto; teste HTTP real em loopback com dados sintéticos e sem rede externa: `test/test-commander-account-metering.js` e `test/commander-metering-admin.test.js`. Qualquer implantação e readback autenticado permanecem pendentes até a promoção controlada e comprovação no alvo real.
