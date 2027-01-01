@@ -356,6 +356,27 @@
 .cd-account-usage-ref-summary { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
 .cd-account-sim-track { margin:8px 0 12px; overflow:hidden; }
 .cd-account-sim-track>span { display:block; height:100%; border-radius:inherit; background:var(--neon-blue); }
+
+/* Compact usage card: approved layout, inherited account theme and unchanged metering. */
+.cd-account-usage-summary { display:grid; gap:6px; min-width:0; }
+.cd-account-usage-summary .cd-account-usage-count { align-items:flex-start; gap:8px; }
+.cd-account-usage-count strong { flex:1 1 0; font-size:12px; line-height:1.4; font-weight:600; min-width:0; }
+.cd-account-usage-count>span { font-size:19px; line-height:1.15; font-weight:700; flex:0 0 auto; max-width:46%; min-width:0; overflow-wrap:anywhere; text-align:right; }
+.cd-account-usage-summary .cd-account-usage-quota-label { margin:0; line-height:1.4; }
+.cd-account-usage-local,.cd-account-usage-value { display:flex; justify-content:space-between; align-items:baseline; gap:8px; min-width:0; }
+.cd-account-usage-local { color:var(--muted-foreground); }
+.cd-account-usage-local strong,.cd-account-usage-value>span { color:var(--foreground); font-weight:600; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; min-width:0; }
+.cd-account-usage-reference-compact { display:grid; gap:8px; }
+.cd-account-usage-section { display:grid; gap:3px; border-top:1px solid var(--border); padding-top:8px; min-width:0; line-height:1.4; }
+.cd-account-usage-section strong { font-weight:600; }
+.cd-account-usage-section .cd-account-usage-percent { font-size:14px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.cd-account-usage-summary .cd-account-sim-track { margin:3px 0 0; }
+.cd-account-usage-summary .cd-account-sim-track>span { background:var(--primary); }
+.cd-account-usage-section .cd-account-muted { margin:0; font-size:12px; line-height:1.35; }
+.cd-account-usage-section small,.cd-account-usage-section small.cd-account-muted { font-size:11px; line-height:1.35; }
+.cd-account-usage-no-charge { width:fit-content; border-radius:var(--radius-md); padding:3px 7px; background:var(--surface-2); color:var(--foreground); font-weight:600; }
+.cd-account-usage-summary .cd-account-plan-link { margin-top:3px; }
+
 .cd-account-usage-plot { position:absolute; inset:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); align-items:end; }
 .cd-account-usage-bar-slot { position:relative; height:100%; display:flex; align-items:flex-end; justify-content:center; min-width:0; }
 .cd-account-usage-bar { display:block; width:min(52px,68%); border-radius:6px 6px 0 0; background:var(--neon-blue); }

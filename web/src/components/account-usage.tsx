@@ -22,7 +22,21 @@ function ReferenceDetails({state,compact=false}:{state:UsageState;compact?:boole
   if(!config)return <p className="cd-account-muted">Referência simulada não confirmada.</p>;
   if(!config.enabled)return <p className="cd-account-muted">Simulação desativada.</p>;
   if(!ref)return <p className="cd-account-muted">Comparação não confirmada (UNKNOWN). Nenhum custo estimado.</p>;
-  const label=(compact?"Referência: ":"Referência simulada: ")+number(config.reference_calls)+" chamadas · "+formatCurrencyMicros(config.currency,BigInt(config.reference_rate_micros))+"/chamada · sem cobrança";
+  if(compact)return <div className="cd-account-usage-reference cd-account-usage-reference-compact">
+    <div className="cd-account-usage-section">
+      <strong>Referência mensal</strong>
+      <span className="cd-account-muted">{number(config.reference_calls)} chamadas</span>
+      <strong className="cd-account-usage-percent">{ref.percentText}</strong>
+      <div className="cd-account-track cd-account-sim-track" role="progressbar" aria-label="Comparação simulada, não é limite da conta" aria-valuemin={0} aria-valuemax={100} aria-valuenow={ref.barPercent} aria-valuetext={ref.percentText+" da referência simulada"}><span style={{width:ref.barPercent+"%"}}/></div>
+    </div>
+    <div className="cd-account-usage-section">
+      <div className="cd-account-usage-value"><strong>Valor de referência</strong><span>{formatCurrencyMicros(config.currency,ref.micros)}</span></div>
+      <span className="cd-account-muted">{formatCurrencyMicros(config.currency,BigInt(config.reference_rate_micros))}/chamada</span>
+      <small className="cd-account-usage-no-charge">Sem cobrança</small>
+      <small className="cd-account-muted">Apenas comparação, não é limite da conta.</small>
+    </div>
+  </div>;
+  const label="Referência simulada: "+number(config.reference_calls)+" chamadas · "+formatCurrencyMicros(config.currency,BigInt(config.reference_rate_micros))+"/chamada · sem cobrança";
   return <div className="cd-account-usage-reference">
     <p className="cd-account-muted">{label}</p>
     <div className="cd-account-usage-ref-summary"><strong>{ref.percentText}</strong><span>{formatCurrencyMicros(config.currency,ref.micros)}</span></div>
@@ -31,8 +45,10 @@ function ReferenceDetails({state,compact=false}:{state:UsageState;compact?:boole
   </div>;
 }
 export function SidebarUsage({state}:{state:UsageState}){
-  return <div className="cd-account-quota cd-account-usage-summary"><div><strong>Chamadas comparáveis · UTC</strong><span>{currentText(state)}</span></div>
-    <p>{quotaText(state)}{state.phase==="refreshing"?" · Atualizando…":""}<br/>Registros locais · Bahia: {state.data?number(state.data.monthly_calls):"—"}</p>
+  return <div className="cd-account-quota cd-account-usage-summary">
+    <div className="cd-account-usage-count"><strong>Chamadas comparáveis · UTC</strong><span>{currentText(state)}</span></div>
+    <p className="cd-account-usage-quota-label">{quotaText(state)}{state.phase==="refreshing"?" · Atualizando…":""}</p>
+    <div className="cd-account-usage-local"><span>Registros locais · Bahia</span><strong>{state.data?number(state.data.monthly_calls):"—"}</strong></div>
     <ReferenceDetails state={state} compact/>
     <a href="/conta#uso" className="cd-account-plan-link">Ver uso <ArrowUpRight size={15}/></a></div>;
 }
