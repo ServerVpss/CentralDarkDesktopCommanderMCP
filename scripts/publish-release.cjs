@@ -99,6 +99,9 @@ function parseArgs() {
         skipRegistry: false,
         skipGithubRelease: false,
         tag: '',
+        centraldarkTag: '',
+        centraldarkArtifacts: '',
+        centraldarkPublicKey: '',
     };
 
     for (const arg of args) {
@@ -117,6 +120,9 @@ function parseArgs() {
             case '--help':
             case '-h': options.help = true; break;
             default:
+                if (arg.startsWith('--centraldark-tag=')) { options.centraldarkTag = arg.slice('--centraldark-tag='.length); break; }
+                if (arg.startsWith('--centraldark-artifacts=')) { options.centraldarkArtifacts = arg.slice('--centraldark-artifacts='.length); break; }
+                if (arg.startsWith('--centraldark-public-key=')) { options.centraldarkPublicKey = arg.slice('--centraldark-public-key='.length); break; }
                 if (arg.startsWith('--tag=')) {
                     options.tag = arg.slice('--tag='.length);
                     if (!options.tag) {
@@ -159,6 +165,8 @@ function showHelp() {
     console.log('  --skip-registry        Skip MCP Registry publish');
     console.log('  --skip-github-release  Skip GitHub release + MCPB asset');
     console.log('  --tag=vX.Y.Z           Re-release an existing tag instead of cutting a new one');
+    console.log('  --centraldark-tag=vX.Y.Z --centraldark-artifacts=DIR --centraldark-public-key=FILE');
+    console.log('                         Publish/resume the signed official fork release using existing artifacts');
     console.log('  Any of these switches to dispatch mode: CI runs the tests, bumps,');
     console.log('  tags, and publishes the non-skipped targets.');
     console.log('');
@@ -285,6 +293,23 @@ async function publishRelease() {
 
     if (options.help) {
         showHelp();
+        return;
+    }
+
+    if (options.centraldarkTag || options.centraldarkArtifacts || options.centraldarkPublicKey) {
+        if (!options.centraldarkTag || !options.centraldarkArtifacts || !options.centraldarkPublicKey ||
+            options.alpha || options.tag || options.rehearsal || options.skipTests || options.skipNpm ||
+            options.skipRegistry || options.skipGithubRelease || options.bumpType !== 'patch') {
+            throw new Error('CentralDark requires --centraldark-tag, --centraldark-artifacts and --centraldark-public-key, without upstream release options');
+        }
+        if (options.dryRun) {
+            printInfo('DRY RUN - CentralDark release not checked or published');
+            return;
+        }
+        if (!options.yes && !(await confirm(`Publish or resume ${options.centraldarkTag} on the official CentralDark fork?`))) return;
+        const { publishCentralDark } = require('./centraldark-release.cjs');
+        await publishCentralDark(options.centraldarkTag, options.centraldarkArtifacts, options.centraldarkPublicKey);
+        printSuccess('CentralDark release and assets verified');
         return;
     }
 
