@@ -10,6 +10,7 @@ import { CentralDarkEyeFrame } from "@/components/centraldark-eye";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { accountDevicePresence } from "@/lib/account-device-presence";
+import { activeAccountApplications, type AccountApplication } from "@/lib/account-app-revoke";
 import { createUsageLoader, emptyUsageState, USAGE_PATH, type UsageState } from "@/lib/account-usage";
 import { SidebarUsage, UsageView, SimulationAdmin, SimulationHistory, CommercialSettings } from "@/components/account-usage";
 import { CommanderAdminConsole, type CommanderAdminApi } from "@/components/commander-admin-console";
@@ -79,6 +80,45 @@ async function accountGateway(userId: string, path: string, body?: object, signa
   const payload = await response.json().catch(() => null);
   if (payload?.ok !== true) throw new Error("INVALID_RESPONSE");
   return payload;
+}
+function ApplicationAccess({user}: {user: User}) {
+  const [apps,setApps]=React.useState<AccountApplication[]|null>(null);
+  const [busy,setBusy]=React.useState(false);
+  const [notice,setNotice]=React.useState("");
+  const generation=React.useRef(0);
+  const inFlight=React.useRef(false);
+  const refresh=React.useCallback(async()=>{
+    const current=++generation.current;
+    setBusy(true);setNotice("");
+    try {
+      const result=await accountGateway(user.id,"/device/account/authorizations");
+      const rows=activeAccountApplications(result.authorizations);
+      if(current===generation.current)setApps(rows);
+    } catch(error) {
+      if(current===generation.current){setApps(null);setNotice("Autorizações não confirmadas: "+gatewayError(error));}
+    } finally {if(current===generation.current)setBusy(false);}
+  },[user.id]);
+  React.useEffect(()=>{void refresh();return()=>{++generation.current;};},[refresh]);
+  const revoke=async(app:AccountApplication)=>{
+    if(busy || inFlight.current || !window.confirm(`Revogar ${app.client_id} em ${app.device_name}? Outros aplicativos e o vínculo do dispositivo serão preservados. Uma chamada já iniciada pode terminar.`))return;
+    inFlight.current=true;setBusy(true);setNotice("");
+    const current=++generation.current;
+    try {
+      const response=await accountGateway(user.id,"/device/account/applications/revoke",{device_id:app.device_id,client_id:app.client_id});
+      if(!Number.isSafeInteger(response.revoked_count)||response.revoked_count<0)throw new Error("INVALID_RESPONSE");
+      if(current===generation.current) await refresh();
+    } catch(error) {
+      if(current===generation.current){setApps(null);setNotice("Revogação não confirmada: "+gatewayError(error)+". Atualize antes de repetir.");setBusy(false);}
+    } finally {inFlight.current=false;}
+  };
+  return <Card className="cd-account-device-panel"><div className="cd-account-device-heading"><h2>Acessos por aplicativo</h2><AccountButton disabled={busy} onClick={()=>void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton></div>
+    <p className="cd-account-muted">Revogue um aplicativo em um dispositivo sem remover o vínculo ou alterar outros aplicativos.</p>
+    {notice&&<p role="status">{notice}</p>}
+    {apps===null?<p role="status">{busy?"Consultando autorizações…":"Estado das autorizações desconhecido."}</p>:apps.length===0?<p>Nenhuma autorização ativa registrada.</p>:apps.map(app=><div className="cd-account-device-row" key={JSON.stringify([app.client_id,app.device_id])}>
+      <div className="cd-account-device-identity"><strong>{app.client_id}</strong><p>{app.device_name}</p></div>
+      <AccountButton className="cd-account-device-danger" disabled={busy} onClick={()=>void revoke(app)}>Revogar aplicativo</AccountButton>
+    </div>)}
+  </Card>;
 }
 function Devices({ user }: { user: User }) {
   const [adding, setAdding] = React.useState(false);
@@ -165,6 +205,7 @@ function Devices({ user }: { user: User }) {
         <div className="cd-account-dialog-actions"><Button ref={cancelRevokeButton} type="button" variant="outline" className="cd-account-btn cd-account-btn-outline" onClick={closeRevoke}>Cancelar</Button><Button type="button" variant="destructive" className="cd-account-btn" disabled={busy} onClick={()=>void confirmRevoke()}>{pendingRevoke.deviceId?"Revogar e remover":"Revogar todos"}</Button></div>
       </>}
     </dialog>
+    <ApplicationAccess user={user}/>
     <Card className="cd-account-integrations"><div className="cd-account-card-heading"><div><h2>Onde você usa</h2><p>Conecte seus clientes ao mesmo endpoint MCP CentralDark.</p></div></div>
       {[
         ["ChatGPT","openai","Conecte o MCP CentralDark no ChatGPT."],

@@ -545,6 +545,28 @@ export class RemoteHttpBackend {
                 return json(res, 200, {ok:true,devices});
             } catch { return json(res, 503, {ok:false,error:'account_devices_unavailable'}); }
         }
+        if (url.pathname === '/device/account/applications/revoke') {
+            if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+            if (req.method === 'OPTIONS') return this.accountMeteringOptions(req,res,'POST, OPTIONS');
+            if (req.method !== 'POST') { res.setHeader('Allow','POST, OPTIONS'); return json(res,405,{ok:false,error:'method_not_allowed'}); }
+            if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+            const bearer = /^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization || ''))?.[1];
+            const owner = bearer ? await this.verifiedIdentity(bearer) : null;
+            if (!owner) return json(res,401,{ok:false,error:'unauthorized'});
+            const body = await readBody(req);
+            if (Object.keys(body).length !== 2 || typeof body.device_id !== 'string' || !uuid.test(body.device_id) ||
+                typeof body.client_id !== 'string' || !body.client_id.length || Buffer.byteLength(body.client_id)>2048)
+                return json(res,400,{ok:false,error:'invalid_revoke_selection'});
+            try {
+                const r = await this.admin.rpc('mcp_commander_account_app_revoke',{
+                    p_user:owner.sub,p_session:owner.session_id,p_device:body.device_id,p_client:body.client_id,
+                }).abortSignal(AbortSignal.timeout(4000));
+                if (r.error) return json(res,r.error.code==='42501'?403:503,{ok:false,error:'account_revoke_denied'});
+                if (r.data?.ok !== true || !Number.isSafeInteger(r.data.revoked_count) || r.data.revoked_count < 0)
+                    return json(res,503,{ok:false,error:'account_revoke_unconfirmed'});
+                return json(res,200,{ok:true,revoked_count:r.data.revoked_count});
+            } catch { return json(res,503,{ok:false,error:'account_revoke_unconfirmed'}); }
+        }
         // Explicit account-level revoke; the caller's browser session is validated separately
         // from the device's native session. The RPC checks account ownership and revokes atomically.
         if (req.method === 'POST' && url.pathname === '/device/account/devices/revoke') {
