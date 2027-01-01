@@ -1,0 +1,14 @@
+.cd-commander-catalog-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.cd-commander-catalog-controls label{font-size:13px;color:var(--muted-foreground)}
+.cd-commander-catalog-controls select{min-width:0;max-width:100%;flex:1 1 180px;min-height:38px;border:1px solid var(--border);background:var(--surface);color:var(--foreground);border-radius:8px;padding:6px 10px;font-size:13px}
+.cd-commander-catalog-controls select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.cd-commander-catalog-receipt{margin:6px 0;overflow-wrap:anywhere}
+.cd-commander-tool-state{display:grid;gap:4px;min-width:0}
+.cd-commander-tool-state .cd-commander-tool-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
+.cd-commander-tool-state code{min-width:0;overflow-wrap:anywhere}
+.cd-commander-tool-state small{color:var(--muted-foreground);font-size:11px;overflow-wrap:anywhere}
+.cd-commander-tool-state [data-catalog-state]{font-size:10px;letter-spacing:.04em;flex:none}
+.cd-commander-tool-state [data-catalog-state="ON"]{color:var(--neon-green)}
+.cd-commander-tool-state [data-catalog-state="OFF"]{color:var(--muted-foreground)}
+.cd-commander-tool-state [data-catalog-state="BLOQUEADO"],.cd-commander-tool-state [data-catalog-state="PENDENTE"]{color:var(--gold-soft)}
+@media(max-width:400px){.cd-commander-catalog-controls select{flex-basis:100%}}

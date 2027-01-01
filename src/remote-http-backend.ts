@@ -9,6 +9,7 @@ import {createNativeReadiness,linuxHeadlessSnapshot} from "./commander-native-re
 import {handleNativeToolRoutes} from "./commander-native-tool-routes.js";
 import { PublicCommanderMcpTransport, createSupabaseCommanderMcpQueue } from './mcp-public-transport.js';
 import { COMMANDER_PLAN_ROUTES, handleCommanderPlanRoute } from './commander-metering-admin.js';
+import { projectAccountCatalog } from './commander-account-catalog.js';
 
 const PUBLIC_ORIGIN = 'https://mcp.centralldark.com';
 const SUPABASE_ORIGIN = 'https://supabase.centralldark.com';
@@ -397,6 +398,21 @@ export class RemoteHttpBackend {
         } catch { return json(res,503,{ok:false,error:input?'metering_save_unconfirmed':'metering_config_unavailable'}); }
     }
 
+    // Owner-scoped, read-only catalogue snapshot. No MCP execution or grant mutation.
+    private async accountCatalog(req:IncomingMessage,res:ServerResponse):Promise<void> {
+        if (!this.admin || !this.publishableKey) return json(res,503,{ok:false,error:'account_backend_not_configured'});
+        const bearer=/^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization||''))?.[1];
+        const owner=bearer?await this.verifiedIdentity(bearer):null;
+        if (!owner) return json(res,401,{ok:false,error:'unauthorized'});
+        try {
+            const result=await this.admin.rpc('mcp_commander_account_catalog',{p_user:owner.sub,p_session:owner.session_id})
+                .abortSignal(AbortSignal.timeout(4000));
+            if (result.error) return json(res,result.error.code==='42501'?401:503,{ok:false,error:result.error.code==='42501'?'unauthorized':'account_catalog_unavailable'});
+            const projected=projectAccountCatalog(result.data,owner);
+            return projected?json(res,200,projected):json(res,503,{ok:false,error:'account_catalog_unavailable'});
+        } catch { return json(res,503,{ok:false,error:'account_catalog_unavailable'}); }
+    }
+
     private accountMeteringOptions(req:IncomingMessage,res:ServerResponse,methods:string):void {
         const origin=req.headers.origin;
         if (origin!==undefined && origin!==this.publicOrigin) return json(res,403,{ok:false,error:'invalid_origin'});
@@ -445,6 +461,13 @@ export class RemoteHttpBackend {
             if (req.method==='GET' || (adminRoute && req.method==='POST'))
                 return adminRoute?this.adminMetering(req,res,url):this.accountUsage(req,res,url);
             res.setHeader('Allow',adminRoute?'GET, POST, OPTIONS':'GET, OPTIONS');
+            return json(res,405,{ok:false,error:'method_not_allowed'});
+        }
+        if (url.pathname==='/device/account/catalog') {
+            if (url.search) return json(res,400,{ok:false,error:'unexpected_account_filter'});
+            if (req.method==='OPTIONS') return this.accountMeteringOptions(req,res,'GET, OPTIONS');
+            if (req.method==='GET') return this.accountCatalog(req,res);
+            res.setHeader('Allow','GET, OPTIONS');
             return json(res,405,{ok:false,error:'method_not_allowed'});
         }
         // Account portal: read only the verified account's existing paired devices.
