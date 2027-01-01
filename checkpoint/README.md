@@ -679,3 +679,69 @@ FIXED_POINT: "PENDENTE para verificação visual autenticada e classificação H
 
 **#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:24:59.886266Z; escopo visual SidebarUsage; efeito publicação incremental em Caddy e Pages; testes e recibos acima; sem mutação de API, banco, cobrança, políticas, DNS, Worker ou Caddyfile. Não reclassificar esta prova visual como conclusão de outras frentes C13.8.
 
+---
+
+## RASTRO !MCCC — menu lateral Glass / marcador dourado (01/01/2027)
+
+**Escopo autorizado pelo CHEFE:** ajuste exclusivamente visual da navegação lateral, seguindo a referência do botão Áudio no aplicativo Segredo Agente Remoto; cada equipe permanece no próprio escopo. Preservar a paleta, os ícones, as dimensões, a navegação, as permissões e os dados. Sem biblioteca nova, sem alterações do catálogo, do motor Linux ou do banco. Utilizar `centraldark-find-skills` sob demanda: receita [Frontend Design](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md), [backdrop-filter](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/backdrop-filter) e [reduced motion](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/%40media/prefers-reduced-motion), subordinadas ao [Design System CentralDark](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/CONSCIENCIA/ARQUITETURA/DESIGN-SISTEMA.md) e à receita visual canônica. Não foi instalada habilidade ou dependência.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-WEB-NAV-GLASS-20270101
+FINDING_ID: WEB-NAV-ACTIVE-GLASS-GOLD-RAIL
+DATA_ISO: 2027-01-01T06:53:34+00:00
+AGENTE: ChatGPT (ajuste visual isolado; não representa execução por DOT, SOL ou GREG)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 43b3bc65d5d652e6d76fac5fe716bbc1a001f15c
+HEAD_SHA: 88bf06820fad994d8c32106ee40df6a060609e72
+BLOB_SHA: "styles.css original 65fe9bed900c1ea508173a2efe7e5be7a35a3f59; candidato local cac3b1b0e9757efd0e0499f03637ddc7a6e61805"
+ARQUIVO: web/src/styles.css
+LINHA: "150–152 na base; seletores .cd-account-nav a e [aria-current=page]"
+DESCOBERTA: "Botão ativo usa dourado e contorno translúcido, sem marcador vertical. Publicador atingiu oito releases e registrou RELEASE_RETENTION_LIMIT. MAIN contém catálogo novo; checkout VPS contém piloto Linux, não a mesma revisão."
+HIPOTESE: "Pseudo-elemento de 3x20 px e glass discreto com tokens existentes melhoram a identificação sem alterar layout ou lógica."
+CAUSA: "Regra CSS ativa não possui marcador ::before. Retenção do publicador confirmada por log; não alterar limite nem apagar releases."
+BASELINE_T0: "Fonte publicada f850fa4a89a9996291477944ff4579a670727f05; Caddy 86c3078808aa82e1d7353c4a50f1f5bb81ea00afac6b674a6d87003959363fa9; previous 3501c345244ccc10059078f2476058459cf00d669d99c3cd6d3fb2f23ba60eae; Pages de752ea4-46d2-4818-a87f-319b7c16c985. CSS original igual nas duas revisões de trabalho."
+MENOR_DELTA: "Somente styles.css no candidato isolado da versão publicada; position relative, marcador dourado 3x20 px, gradiente translúcido, blur 8 px e saturate 115%, reduced-motion; patch reproduzível abaixo."
+TESTE: "TypeScript PASS; 52/52 testes existentes PASS; Vite build PASS, aviso de tamanho de chunk existente não tratado neste escopo. Verificação visual Chrome ainda não executada por bloqueio da ferramenta."
+RESULTADO_T1: "Candidato compilado em /tmp/commander-nav-glass.JBBM6Y/build, CSS index-C9NZJCFP.css, JS index-BwakPzs4.js. Fonte candidata não publicada; checkout e versões de produção preservados."
+CONTRAPROVA: "Leitura de MAIN, HEAD, blobs, ponteiros Caddy e Pages e log RELEASE_RETENTION_LIMIT. Teste visual da nova aparência e verificação independente ainda pendentes; não declarar zero regressão visual nem deploy."
+EVIDENCIA_SHA256: "PENDENTE: não foi gerado recibo visual SHA-256; os identificadores Git acima são blobs SHA-1, não substituem hash de evidência."
+RECIBO: "RDC PID 34988, conclusão SSH_EXIT=0, 52/52, BUILD_PASS e CSS_BLOB=cac3b1b0e9757efd0e0499f03637ddc7a6e61805; PID 42020 log do publicador e checkout; PID 34360 retenção e arquivo de releases. Patch preservado neste checkpoint, sem depender somente da pasta temporária."
+STATUS: "CANDIDATO PREPARADO / BUILD E TESTES PASS / VISUAL E PUBLICACAO PENDENTES"
+DEPENDENCIAS: "Gate visual e contraprova, owner da integração, reconciliação sem misturar catálogo ou piloto Linux, slot de release mediante arquivamento comprovado de versão não referenciada. Preservar current e previous e histórico; não alterar Caddy/Worker/Supabase."
+ULTIMO_PASS: "Produção anterior e fallback ativos; candidato isolado 52/52 e build; CSS original igual na MAIN e no checkout observado."
+NEXT_CURSOR: "Integrador existente recebe somente este delta CSS. Confirmar escritor e base de runtime elegível, testar temas claro/escuro, 320/390/800/1440 px, seleção/foco, movimento reduzido, contraste e ausência de overflow. Resolver retenção com owner sem apagar histórico; promover mesmo artefato em Caddy e Pages e conferir readback, sem publicar dependências de outras frentes inadvertidamente."
+FIXED_POINT: "PENDENTE para esta melhoria visual; não reclassificar as outras missões."
+```
+
+### Receita exata do delta CSS
+
+No arquivo existente `web/src/styles.css`, adicionar `position:relative;` à regra `.cd-account-nav a`. Substituir somente a regra ativa original pela seguinte, preservando os tokens e todos os demais seletores:
+
+```css
+/* Active navigation: native CentralDark gold rail and restrained glass, inherited tokens. */
+.cd-account-nav a[aria-current="page"] {
+  color:var(--gold);
+  border-color:color-mix(in oklab,var(--gold) 24%,transparent);
+  background:color-mix(in oklab,var(--gold) 8%,transparent);
+  background-image:linear-gradient(110deg,color-mix(in oklab,var(--surface-2) 56%,transparent),transparent 85%);
+  -webkit-backdrop-filter:blur(8px) saturate(115%);
+  backdrop-filter:blur(8px) saturate(115%);
+}
+.cd-account-nav a[aria-current="page"]::before {
+  content:""; position:absolute; inset-inline-start:0; inset-block-start:50%;
+  width:3px; height:20px; transform:translateY(-50%); border-radius:var(--radius-md);
+  background:var(--gold); pointer-events:none;
+}
+@media (prefers-reduced-motion:reduce) {
+  .cd-account-nav a { transition:none; }
+}
+```
+
+A escolha de 3x20 px e blur 8 px é um candidato de acabamento, não nova paleta nem medida extraída do aplicativo. O aceite visual ainda é necessário.
+
+**#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:53:34Z (hora consultada neste fio); escopo seletor de navegação ativo; efeito comprovado apenas em compilação/testes existentes. Nenhuma troca de versão ativa, arquivamento, exclusão, mudança de configuração, alteração de catálogo, backend, banco ou autorização efetuada neste lote. O teste visual remoto foi bloqueado pelas configurações de segurança da plataforma; não repetir a operação bloqueada por outra rota. Manter continuidade pelos responsáveis e gates vigentes.
+
