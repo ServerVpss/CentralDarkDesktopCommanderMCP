@@ -140,7 +140,7 @@ function Devices({ user }: { user: User }) {
         <AccountButton onClick={() => setAdding(false)}>Fechar</AccountButton>
       </div>}
     <Card className="cd-account-device-panel">
-      <div className="cd-account-device-heading"><h2 ref={devicesHeading} tabIndex={-1}>Seus dispositivos</h2><div className="cd-account-device-controls"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton className="cd-account-device-danger" disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
+      <div className="cd-account-device-heading"><h2 ref={devicesHeading} tabIndex={-1}>Seus dispositivos</h2><div className="cd-account-device-controls"><AccountButton className="cd-account-device-refresh" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} data-refreshing={busy && devices === null} aria-hidden="true"/> Atualizar</AccountButton><AccountButton className="cd-account-device-danger" disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
       {presence && <p role="status" className="cd-account-device-summary">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
       {devices === null ? <p className="cd-account-muted">{busy ? "Consultando servidor…" : "Estado desconhecido (UNKNOWN). Nenhum dispositivo foi presumido offline."}</p>

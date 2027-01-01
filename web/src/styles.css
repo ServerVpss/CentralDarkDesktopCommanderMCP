@@ -237,6 +237,11 @@
 .cd-account-device-controls,.cd-account-device-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .cd-account-device-controls { justify-content:flex-end; }
 .cd-account-device-panel .cd-account-btn { height:28px; padding-inline:9px; font-size:12px; }
+.cd-account-device-refresh svg { transform-origin:center; }
+.cd-account-device-refresh:not(:disabled):hover svg,.cd-account-device-refresh:not(:disabled):focus-visible svg,.cd-account-device-refresh:not(:disabled):active svg { animation:cd-account-refresh-turn .85s ease-in-out; }
+.cd-account-device-refresh svg[data-refreshing="true"] { animation:cd-account-refresh-turn .85s linear infinite; }
+@keyframes cd-account-refresh-turn { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
+@media(prefers-reduced-motion:reduce) { .cd-account-device-refresh svg { animation:none!important; transform:none!important; } }
 .cd-account-device-panel .cd-account-device-danger { color:color-mix(in srgb,var(--destructive) 72%,var(--foreground)); border-color:color-mix(in srgb,var(--destructive) 45%,transparent); }
 .cd-account-device-panel .cd-account-device-danger:hover { background:color-mix(in srgb,var(--destructive) 11%,transparent); }
 .cd-account-device-panel .cd-account-device-summary { color:var(--muted-foreground); font-size:12px; margin:6px 0 10px; }
