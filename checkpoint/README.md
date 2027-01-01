@@ -26,6 +26,8 @@
 - Produção, antes da pausa de convergência: recibo `fc970c46-c836-4db4-be85-0e99d63392a3`, PID 1996189, confirmou a migração Linux, imagem `centraldark/commandermcp:linux-mvp-88bf068` 1/1, checkout web `88bf0682` e RDC ativo. As quatro rotas headless no Worker foram preservadas. Esta integração é de fonte na PR #7, sem nova troca de imagem, checkout do site ou alteração de permissões.
 - Escritor único do backend: a SOL não recebeu liberação direta da frente do catálogo. A publicação fica sob coordenação do DOT, em espera até confirmação do escritor. As três provas reais via MCP próprio ainda dependem do vínculo do dispositivo na Contabo.
 
+- Verificação conjunta no HEAD de código `77837dc740071ee11a96c4ae5943098e0d09974d`: build e TypeScript web aprovados, 23 testes web aprovados, 8 testes conjuntos de backend aprovados e um teste POSIX ignorado no Windows. A fixture de catálogo conferiu 34 estados HTTP, 31 ferramentas, escopo por dono e operações somente leitura. Sem novo deploy.
+
 ## PRIORIDADE URGENTE - memória operacional SQL e continuidade do MCP
 
 **Ordem do CHEFE — 31/12/2026, 22h04 Bahia (01/01/2027, 01:04 UTC):** iniciar/retomar preferencialmente por esta frente antes de ampliar capacidades dependentes. Transformar o Supabase PostgreSQL da VPS em memória operacional persistente do Segredo Agente Remoto, completando a biblioteca de ferramentas, contratos JSON, receitas, identidades, chamadas, eventos e último estado comprovado. Preservar C13.5 e todo o trabalho candidato C13.7/C13.8. Esta ordem prioriza a missão existente; não é autorização irrestrita para deploy, desligamento, migração destrutiva, novos grants ou acesso a dados de terceiros.
