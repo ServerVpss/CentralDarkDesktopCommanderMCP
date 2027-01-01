@@ -45,7 +45,7 @@ for(const cfg of clients){
   assert.equal(r.status,303);let loc=new URL(r.headers.get('location'));assert.equal(loc.origin,upstream);upstreamVerifierChallenge=loc.searchParams.get('code_challenge');
   r=await get('/oauth/callback?'+new URLSearchParams({state:loc.searchParams.get('state'),code:'fixture'}));
   assert.equal(r.status,200);const cookie=r.headers.get('set-cookie').split(';')[0],html=await r.text();
-  assert.ok(html.includes('get_config'));assert.ok(html.includes('Autorizar seu aplicativo'));assert.ok(!html.includes('Autorizar ChatGPT'));
+  assert.ok(html.includes('get_config'));assert.ok(html.includes('Autorizar seu aplicativo'));assert.ok(!html.includes('ChatGPT'));
   const ticket=html.match(/name="ticket" value="([^"]+)"/)[1],csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
   r=await post('/authorize',{ticket,csrf,device,decision:'allow'},{Origin:origin,Cookie:cookie});
   assert.equal(r.status,200);assert.ok((await r.text()).includes('Aguardando'));assert.ok(prepared);
