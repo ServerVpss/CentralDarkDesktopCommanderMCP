@@ -1221,3 +1221,62 @@ FIXED_POINT: "SIM para fonte, build, assinatura, publicação e teste visual em 
 
 **#OBSERVACOES#:** este registro documental não muda produção; ausência de validação humana não é falha do motor, nem autoriza faxina ou novo vínculo.
 
+
+---
+## RASTRO !MCCC — Herança da identidade efetiva e permissões do Commander MCP (01/01/2027)
+
+Contrato do CHEFE: Mapa técnico — Herança de permissões do Commander MCP, 423 linhas, seis etapas. A identidade do executor e do motor deve corresponder à escolha real no pareamento e na instalação. Se usuário comum, não elevar; se root, somente escolha explícita e vínculo legítimo. Não transformar o root do container backend em permissão do computador remoto. Catálogo, concessão e política local continuam distintos.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-NATIVE-IDENTITY-AND-PERMISSION-PROGRESS-20270101
+FINDING_ID: LINUX-PILOT-CATALOG-AND-IDENTITY-BOUNDARY
+DATA_ISO: "2027-01-01T09:17:26Z"
+AGENTE: Jarvis / integração e QA independente
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 02fae13a456ea13f259d93b33b0ea861e21ead3b
+HEAD_SHA: "Bancada privada exata 02fae13a, delta parcial de dois arquivos do instalador; sem commit de código."
+BLOB_SHA: 8c95124cf8bfee043e299c58ca8728351c3071fc
+ARQUIVO: "scripts/remote/install-centraldark-linux.sh; centraldark/linux-exact-executor.mjs; centraldark/device-session.mjs; src/commander-native-readiness.ts; src/mcp-public-transport.ts; centraldark/test/linux-installer.test.mjs"
+LINHA: "Instalador 744–768; executor15–19 e 51–65; readiness48–73; catálogo público94–106; device-session152–168 e 226–241."
+DESCOBERTA: "Casa: prova local app PID2196 e motor PID51772 elevados, TokenIsElevated=1, integridade RID12288 e mesmo usuário, sem mudança de token. Contabo atual: executor ubuntu UID1000, três concessões; backend root no container não eleva o executor. A escrita não chegou ao motor pelo catálogo/política do piloto."
+HIPOTESE: "Preservar identidade escolhida e processo filho nativo, anunciar somente capacidades e concessões reais, separar autorização de erro do sistema operacional. Evoluir para cinco ferramentas Linux no executor atual, sem novo motor, SQL ou concessão automática."
+CAUSA: "Readiness Linux exige conjunto exato3 e prova limitada a24; executor do piloto aceita apenas list_processes, hostname como comando e /etc/hostname como leitura. Transporte público antigo expõe 31 descritores estáticos pela condição mcp.read, e a autoridade exata posterior recusa os não suportados. Linux user unit não tinha NoNewPrivileges; system/root já tinha. Isso não prova incapacidade do OS para criar ou editar sob a identidade autorizada."
+BASELINE_T0: "Release oficial Linux v0.3.8-alpha.2, instalador público SHA a6beec19c8cfa58a98d45871d981a5bec4eaf0441e86b71111c5501cf06b8596, pin cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3. Casa24 e Contabo3 concessões previamente verificadas. RDC VPS OFFLINE intencional. Nenhuma nova instalação ou transição root realizada."
+MENOR_DELTA: "Candidato de instalador move NoNewPrivileges=true para [Service] comum, preservando User/Group apenas em unidades system/root/system-user; user manager herda UID normal, sem sudo novo. Teste do instalador verifica unidade limpa, atualização, sessão preservada, root explícito e system-user explícito com sudo simulado. Demais escritores ainda congelam os deltas executor/backend separados."
+TESTE: "Instalador isolado Bash syntax, 18/18 Node22, build parcial loopback-only, sem falhas/skip, pin anterior exato. Prova local de processo filho UID1000 com NoNewPrivs1 não equivale a teste real systemd Contabo. Juiz PG17.6: SQL original exact-tool-auth e nova prova sintética 24+3→5, preservação de concessões anteriores, negação owner/device/digest/ferramenta/replay/efeito sem aprovação, sem alteração de banco. Backend candidato build/focal8/8/full135 PASS + 1 skip; ainda não integrado."
+RESULTADO_T1: "Dois arquivos instalador/teste congelados, hashes exatos abaixo, aplicados somente na bancada. Causa do piloto identificada e contrato seis etapas registrado. Não houve novo release, deploy, vínculo, concessão, alteração de servidor ou restart."
+CONTRAPROVA: "SQL sintético não cria concessão real. Executor Contabo real permanece UID1000; root efetivo, criação e edição reais, execução MCP com novas capacidades, revogação real e reinício autorizado ainda PENDENTES. Casa prova local de token elevado preservada, não ampliar autorização pelo token nem declarar prova remota para Windows sem teste."
+EVIDENCIA_SHA256: 6a96286815c2ea58b409372803fb1e816a5b8117860cc4c481a492e5ae79f19c
+RECIBO: "Installer candidato blob8c95124cf8bfee043e299c58ca8728351c3071fc SHA958089a2e337541c86e06e269a8a11056685ca0286bab87a3bc8cc4f2da4c152; teste SHA df7d844752af451b4cd33d9278f5b9a7d6bca3cda520ec46f9d810048bf66be2. SQL original fixture SHA bfee60cee570efa51245f57b54e71326b888ee4d67056113c44d2a4e8ff8ffaa; cinco ferramentas fixture SHA e70d4459ab8067258015a05e18973230549c267a4591168fc42953a66d57298f e execução SHA660888fe2d565b3e1d96be73e89ecb8a932d17dfc22afec034b287c0fe0775b0. JSON abaixo."
+STATUS: "INVESTIGAÇÃO E INSTALADOR PARCIAL APROVADOS EM BANCADA / INTEGRAÇÃO E HOMOLOGAÇÃO REAL PENDENTES"
+DEPENDENCIAS: "Executor e política backend ainda candidatos em escopos próprios, integração única após congelamento; SQL existente suficiente no teste, sem concessão automática. Seleção explícita do owner antes de transição root. Release assinado somente depois do gate integral."
+ULTIMO_PASS: "18/18 instalador, build Node22, pin original, SQL original + cinco ferramentas isolados. Alpha.2 oficial permanece ativa."
+NEXT_CURSOR: "Integrar os deltas exatos de executor e backend após isolamento, conferir manifesto/pin, rodar gate completo, prova de erro e recibo por operação, comparação Windows e Linux. Só então publicar release assinado e realizar transição existente com escolha humana, preservando conta/dispositivo e uma instalação funcional."
+FIXED_POINT: "PENDENTE. Nenhuma prova de root Contabo, escrita/edição MCP real ou transição final está concluída."
+```
+
+**Seis etapas do contrato e critério real de aceite** (não marcar etapa completa por inferência):
+
+1. Identidade nativa — UID/GID/token do agente e motor = escolha efetiva; instalação de usuário e root, sem concorrência.
+2. Executor Linux — leitura, criação, edição e execução chegando ao motor autorizado.
+3. Backend e pareamento — catálogo, capacidades anunciadas, concessões e política local coerentes.
+4. Erros e recibos — distinguidos autorização, política local, transporte e falha de sistema operacional.
+5. Bancada e contraprova — usuário comum/root, revogação, isolamento de contas Primary/Contabo e regressão Windows.
+6. Publicação e transição — release assinado, substituição da bancada pelo fluxo autorizado, uma instalação ativa, efeito real e RASTRO selado.
+
+**Fontes da investigação:** [instalador](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/scripts/remote/install-centraldark-linux.sh#L744), [executor Linux](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/centraldark/linux-exact-executor.mjs), [readiness](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/src/commander-native-readiness.ts#L48), [catálogo público](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/blob/a9da6a76922fe5736ae0a220ade1349944f834d7/src/mcp-public-transport.ts#L94), [systemd.exec NoNewPrivileges](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#NoNewPrivileges=). A diretiva protege o processo e filhos contra novos privilégios via execve, não é isolamento universal de serviços IPC.
+
+**Recibo canônico SHA256:**
+
+```json
+{"base":"02fae13a456ea13f259d93b33b0ea861e21ead3b","liveLinuxRelease":"0.3.8-alpha.2","liveInstallerSha":"a6beec19c8cfa58a98d45871d981a5bec4eaf0441e86b71111c5501cf06b8596","contractLines":423,"steps":6,"casaProof":{"appPid":2196,"motorPid":51772,"elevated":1,"integrityRid":12288,"sameUser":true,"grants":24},"contaboProof":{"uid":1000,"user":"ubuntu","grants":3,"rootMigration":false},"installer":{"baseBlob":"0395e6c64dc9aefe63f59f6a0a47640da1d124b4","candidateBlob":"8c95124cf8bfee043e299c58ca8728351c3071fc","candidateSha":"958089a2e337541c86e06e269a8a11056685ca0286bab87a3bc8cc4f2da4c152","testSha":"df7d844752af451b4cd33d9278f5b9a7d6bca3cda520ec46f9d810048bf66be2","isolatedPass":18,"manifest":"cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3"},"sqlOriginalFixtureSha":"bfee60cee570efa51245f57b54e71326b888ee4d67056113c44d2a4e8ff8ffaa","sqlFiveFixtureSha":"e70d4459ab8067258015a05e18973230549c267a4591168fc42953a66d57298f","sqlFiveRunSha":"660888fe2d565b3e1d96be73e89ecb8a932d17dfc22afec034b287c0fe0775b0","sqlIsolatedPG":"17.6","backendCandidate":"focal8/8, full135 pass+1 skip; not integrated","nativeCandidate":"pending frozen artifact","productionMutated":false,"realCreateEditMcp":"pending"}
+```
+
+**#OBSERVACOES#:** registro incremental de trabalho ainda em andamento. Nenhuma alteração de produção; prova local e fixture não são recibos de execução MCP.
+
+**Frente de erros e recibos (separada):** Reality Judge confirmou candidato V2 isolado PG17.6 para distinguir somente falhas local_policy_rejected e os_permission_denied, SQL SHA256 187bd3185bcff0a3db0e1692a0d9df3212b47217be5a0258add710917be2be83, sem novas tabelas ou concessões. Esta frente permanece separada até contrato nativo/backend de versão compatível e autorização de alteração no banco. Não está integrada, publicada nem aplicada em produção.
+
