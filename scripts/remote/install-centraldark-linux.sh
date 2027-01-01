@@ -5,6 +5,7 @@ VERSION="@CENTRALDARK_RELEASE_VERSION@"
 RELEASE_BASE="@CENTRALDARK_RELEASE_BASE@"
 TRUSTED_PUBLIC_KEY_B64="@CENTRALDARK_TRUSTED_PUBLIC_KEY_B64@"
 MODE=user
+MODE_EXPLICIT=0
 ACTION=auto
 NODE_OVERRIDE=""
 
@@ -13,6 +14,7 @@ usage() {
 CentralDark Desktop Commander MCP · Agente remoto Linux
 Uso: instalador [--user|--user-systemd|--root] [--node /caminho/node] [ação]
   Sem ação      Instalar se necessário; menu se já instalado
+                Em root, escolher modo explicitamente pelo terminal
   --status      Consultar instalação, serviço e sessão local
   --check       Verificar configuração remota (somente consulta)
   --enroll      Autorizar somente se não existir sessão local
@@ -28,9 +30,9 @@ set_action() {
 }
 while (($#)); do
   case "$1" in
-    --user) MODE=user ;;
-    --user-systemd) MODE=user-systemd ;;
-    --root) MODE=root ;;
+    --user) MODE=user; MODE_EXPLICIT=1 ;;
+    --user-systemd) MODE=user-systemd; MODE_EXPLICIT=1 ;;
+    --root) MODE=root; MODE_EXPLICIT=1 ;;
     --node) [[ $# -ge 2 && -n "$2" ]] || { usage >&2; exit 2; }; NODE_OVERRIDE="$2"; shift ;;
     --status) set_action status ;;
     --check) set_action check ;;
@@ -56,9 +58,6 @@ ARCHIVE="centraldark-linux-device-${VERSION}.tar.gz"
 if [[ "$MODE" == root && "$(id -u)" -ne 0 ]]; then
   echo "Para executar como root, rode sudo bash $0 --root [--node /caminho/node]." >&2; exit 2
 fi
-if [[ "$MODE" != root && "$(id -u)" -eq 0 ]]; then
-  echo "A instalação de usuário precisa iniciar como esse usuário, sem sudo." >&2; exit 2
-fi
 # Resolve the existing HOME/XDG/system owner in the current environment.
 # The configured root may be a legitimate mount; child paths must stay beneath
 # that resolved root. No CWD-dependent defaults or sibling/symlink escapes.
@@ -79,6 +78,126 @@ resolve_owned_path() {
 }
 command -v realpath >/dev/null || { echo "Não foi possível resolver os caminhos locais com segurança." >&2; exit 1; }
 path_error() { echo "Caminho local inválido ou fora do diretório autorizado. Nenhum arquivo alterado." >&2; exit 1; }
+# Root default entry is a selector, never an implicit elevation.
+root_tty=""
+root_open_tty() {
+  if { exec {root_tty}<>/dev/tty; } 2>/dev/null && [[ -t "$root_tty" ]]; then return 0; fi
+  return 1
+}
+declare -A ROOT_OTHER_USERS=()
+root_native_pattern='(^|[[:space:]])([^[:space:]]*/)?centraldark/cli\.mjs[[:space:]]+remote([[:space:]]+--(resume|enroll))?[[:space:]]*$'
+root_discover_other_agents() {
+  local pids rc=0 pid uid entry name passwd resolved_uid gid gecos home shell
+  ROOT_OTHER_USERS=()
+  command -v pgrep >/dev/null && command -v ps >/dev/null && command -v getent >/dev/null || return 1
+  pids="$(pgrep -f "$root_native_pattern" 2>/dev/null)" || rc=$?
+  [[ "$rc" == 1 ]] && return 0
+  [[ "$rc" == 0 && -n "$pids" ]] || return 1
+  while IFS= read -r pid; do
+    [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+    uid="$(ps -o uid= -p "$pid" 2>/dev/null)" || return 1
+    uid="${uid//[[:space:]]/}"
+    [[ "$uid" =~ ^[0-9]+$ ]] || return 1
+    [[ "$uid" != 0 ]] || continue
+    entry="$(getent passwd "$uid")" || return 1
+    [[ "$entry" != *$'\n'* ]] || return 1
+    IFS=: read -r name passwd resolved_uid gid gecos home shell <<< "$entry"
+    [[ "$resolved_uid" == "$uid" && "$name" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || return 1
+    valid_absolute_path "$home" || return 1
+    ROOT_OTHER_USERS["$name"]="$home"
+  done <<< "$pids"
+}
+root_print_other_agents() {
+  local name home candidate_state
+  for name in "${!ROOT_OTHER_USERS[@]}"; do
+    home="${ROOT_OTHER_USERS[$name]}"
+    printf 'Agente CentralDark em execução sob %s (não comprova conexão remota).\n' "$name"
+    candidate_state="$(resolve_owned_path "$home/.local/state" centraldark/desktop-commander-device.json)" || continue
+    if [[ -f "$candidate_state" && ! -L "$candidate_state" ]]; then
+      printf 'Arquivo de vínculo local do usuário encontrado; preservado, sem leitura do conteúdo.\n'
+    else
+      printf 'Arquivo de vínculo no destino padrão não confirmado; não criar outro vínculo.\n'
+    fi
+  done
+}
+root_as_user() {
+  local name="$1" action="$2" entry account passwd uid gid gecos home shell source
+  [[ "$name" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || { echo "Nome de usuário inválido." >&2; exit 2; }
+  entry="$(getent passwd "$name")" || { echo "Usuário não encontrado." >&2; exit 2; }
+  [[ "$entry" != *$'\n'* ]] || exit 2
+  IFS=: read -r account passwd uid gid gecos home shell <<< "$entry"
+  [[ "$account" == "$name" && "$uid" =~ ^[0-9]+$ && "$uid" != 0 && "$gid" =~ ^[0-9]+$ ]] &&
+    valid_absolute_path "$home" && [[ -d "$home" ]] || { echo "Usuário não confirmado; nenhuma ação executada." >&2; exit 2; }
+  root_discover_other_agents || { echo "Não foi possível confirmar os agentes locais." >&2; exit 1; }
+  if (("${#ROOT_OTHER_USERS[@]}" > 0)); then
+    [[ "$action" == --status || "$action" == --check ]] && [[ -v 'ROOT_OTHER_USERS[$name]' ]] || {
+      root_print_other_agents
+      echo "Transição controlada necessária. Nenhum agente ou vínculo novo iniciado." >&2; exit 1;
+    }
+  fi
+  # Root opens the downloaded file; unprivileged bash reads its descriptor.
+  source="$(realpath -e -- "${BASH_SOURCE[0]-}" 2>/dev/null || true)"
+  [[ -n "$source" && -f "$source" && -r "$source" ]] || {
+    echo "Para usar outro usuário, salve o instalador em arquivo antes de executar (curl -fsSL https://mcp.centralldark.com/install.sh -o install.sh && bash install.sh)." >&2; exit 2;
+  }
+  command -v runuser >/dev/null || { echo "runuser não disponível. Entre no usuário existente e execute o instalador." >&2; exit 2; }
+  local -a child_env=(env -i "HOME=$home" "USER=$name" "LOGNAME=$name" "PATH=/usr/local/bin:/usr/bin:/bin" "TERM=${TERM:-dumb}")
+  local runtime="/run/user/$uid"
+  if [[ -d "$runtime" && ! -L "$runtime" && "$(stat -c %u -- "$runtime")" == "$uid" && -S "$runtime/bus" && ! -L "$runtime/bus" ]]; then
+    child_env+=("XDG_RUNTIME_DIR=$runtime" "DBUS_SESSION_BUS_ADDRESS=unix:path=$runtime/bus")
+  fi
+  [[ -z "${NO_COLOR+x}" ]] || child_env+=("NO_COLOR=1")
+  local -a child_args=(--user)
+  [[ -z "$NODE_OVERRIDE" ]] || child_args+=(--node "$NODE_OVERRIDE")
+  [[ -z "$action" ]] || child_args+=("$action")
+  exec runuser -u "$name" -- "${child_env[@]}" /bin/bash -s -- "${child_args[@]}" < "$source"
+}
+root_selector() {
+  local choice name gold="" reset=""
+  if [[ -t 1 && "${TERM:-dumb}" != dumb && -z "${NO_COLOR+x}" ]]; then gold=$'\033[38;5;220m'; reset=$'\033[0m'; fi
+  printf '%s+--------------------------------------------------------+\n| CENTRALDARK  /  DESKTOP COMMANDER MCP                  |\n| Agente remoto Linux - escolher usuário                 |\n+--------------------------------------------------------+%s\n' "$gold" "$reset"
+  root_open_tty || { echo "Terminal root não interativo. Nenhuma ação executada; escolha o usuário em terminal interativo ou use um modo explícito." >&2; exit 2; }
+  root_discover_other_agents || { echo "Não foi possível confirmar os agentes locais. Nenhuma ação executada." >&2; exit 1; }
+  if (("${#ROOT_OTHER_USERS[@]}" > 0)); then
+    root_print_other_agents
+    printf '\nJá existe agente de outro usuário. Instalação root criaria outra identidade; não será oferecida.\n'
+    printf 'Para instalar serviço estável, faça uma transição controlada do agente atual; não pare nem autorize novamente por rotina.\n'
+    printf '\n  1. Consultar estado do usuário existente\n  2. Verificar configuração da instalação estável existente\n  6. Ajuda\n  0. Sair\n'
+  else
+    printf '\nNenhum agente de outro usuário observado em execução. Isso não prova ausência de vínculo anterior.\n'
+    printf 'Use o mesmo usuário se já houver vínculo. Root é uma identidade separada e somente deve ser escolhida para instalação própria.\n'
+    printf '\n  1. Usar usuário existente (sem sudo)\n  2. Usar root explicitamente\n  6. Ajuda\n  0. Sair\n'
+  fi
+  printf '\nEscolha uma opção: ' >&"$root_tty"
+  IFS= read -r -u "$root_tty" choice || exit 0
+  case "$choice" in
+    0|'') exit 0;; 6) usage; exit 0;;
+    1|2) ;;
+    *) echo "Opção inválida. Nenhuma ação executada." >&2; exit 2;;
+  esac
+  if (("${#ROOT_OTHER_USERS[@]}" > 0)); then
+    if (("${#ROOT_OTHER_USERS[@]}" == 1)); then
+      for name in "${!ROOT_OTHER_USERS[@]}"; do :; done
+      printf 'Usuário confirmado: %s\n' "$name"
+    else
+      printf 'Nome exato do usuário ativo: ' >&"$root_tty"; IFS= read -r -u "$root_tty" name || exit 0
+    fi
+    if [[ "$choice" == 1 ]]; then root_as_user "$name" --status; else root_as_user "$name" --check; fi
+  elif [[ "$choice" == 1 ]]; then
+    printf 'Nome exato do usuário existente: ' >&"$root_tty"; IFS= read -r -u "$root_tty" name || exit 0
+    root_as_user "$name" ""
+  else
+    printf 'Confirme root somente se não estiver substituindo vínculo de outro usuário (digite root): ' >&"$root_tty"
+    IFS= read -r -u "$root_tty" choice || exit 0
+    [[ "$choice" == root ]] || { echo "Nenhuma ação executada."; exit 0; }
+    root_discover_other_agents && (("${#ROOT_OTHER_USERS[@]}" == 0)) || { echo "Outro agente apareceu; nenhuma instalação iniciada." >&2; exit 1; }
+    MODE=root
+  fi
+}
+if [[ "$MODE" != root && "$(id -u)" -eq 0 ]]; then
+  if [[ "$MODE_EXPLICIT" == 0 && "$ACTION" == auto ]]; then root_selector
+  else echo "A instalação de usuário precisa iniciar como esse usuário, sem sudo. Sem argumentos, o terminal root oferece a seleção de usuário." >&2; exit 2; fi
+fi
 if [[ "$MODE" == root ]]; then
   BASE="$(resolve_owned_path /opt centraldark/desktop-commander)" || path_error
   STATE="$(resolve_owned_path /var/lib centraldark/desktop-commander-device.json)" || path_error
@@ -179,6 +298,9 @@ session_writer_free() {
 # A foreground/candidate executor must be handed off before a new service.
 no_other_agent() {
   local rc=0 pids pid exclude="${1-}"
+  if [[ "$MODE" == root ]]; then
+    root_discover_other_agents && (("${#ROOT_OTHER_USERS[@]}" == 0)) || { echo "Outro agente apareceu; nenhuma instalação iniciada." >&2; return 1; }
+  fi
   command -v pgrep >/dev/null || { echo "Não foi possível confirmar ausência de outro agente CentralDark." >&2; return 1; }
   pids="$(pgrep -u "$RUN_USER" -f '(^|[[:space:]])([^[:space:]]*/)?centraldark/cli\.mjs[[:space:]]+remote([[:space:]]+--(resume|enroll))?[[:space:]]*$' 2>/dev/null)" || rc=$?
   [[ "$rc" == 1 ]] && return 0

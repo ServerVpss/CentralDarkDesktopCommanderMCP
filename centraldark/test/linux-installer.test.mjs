@@ -68,13 +68,20 @@ function menuFixture(t){
   delete env.NO_COLOR;
   function executable(name,body){const p=join(bin,name);writeFileSync(p,"#!/usr/bin/env bash\nset -eu\n"+body+"\n",{mode:0o755});return p}
   const node=executable("node","exec "+quote(process.execPath)+' "$@"');
-  executable("id",`case "$1" in -u) echo 1001;; -un|-gn) echo fixture;; *) exit 1;; esac`);
+  executable("id",`case "$1" in -u) echo "\${CD_TEST_UID:-1001}";; -un|-gn) echo fixture;; *) exit 1;; esac`);
   executable("systemctl",`if [[ " $* " == *" is-active "* ]]; then v="$(cat "$CD_TEST_SERVICE")"; [[ " $* " == *" --quiet "* ]] || echo "$v"; [[ "$v" == active ]] && exit 0 || exit 3; fi
 if [[ " $* " == *" show-environment "* ]]; then exit 0; fi
 if [[ " $* " == *" show "* && " $* " == *" --property=MainPID "* ]]; then echo 12345; exit 0; fi
 echo "systemctl $*" >> "$CD_TEST_LOG"
 case " $* " in *" stop "*) echo inactive > "$CD_TEST_SERVICE";; *" start "*|*" enable "*) echo active > "$CD_TEST_SERVICE";; *" daemon-reload "*) :;; *) exit 90;; esac`);
-  executable("pgrep",`if [[ "$CD_TEST_AGENT_ACTIVE" == 1 || ( "$CD_TEST_RACE" == 1 && -n "$(grep -x npm "$CD_TEST_LOG" || true)" ) ]]; then echo 77777; exit 0; fi; exit 1`);
+  executable("ps",`[[ "$*" == "-o uid= -p 77777" ]] || exit 1; echo "1001"`);
+  executable("getent",`[[ "$1" == passwd && ( "$2" == fixture || "$2" == 1001 ) ]] || exit 2; printf 'fixture:x:1001:1001::%s:/bin/bash\n' "$HOME"`);
+  executable("runuser",`[[ "$1" == -u && "$2" == fixture && "$3" == -- ]] || exit 91
+cat >/dev/null
+printf 'runuser %s\n' "$*" >> "$CD_TEST_LOG"
+printf 'verificação de fixture sem efeito\n'`);
+  executable("pgrep",`if [[ "$1" == -f ]]; then [[ "\${CD_TEST_GLOBAL_ACTIVE:-0}" == 1 ]] && { echo 77777; exit 0; }; exit 1; fi
+if [[ "$CD_TEST_AGENT_ACTIVE" == 1 || ( "$CD_TEST_RACE" == 1 && -n "$(grep -x npm "$CD_TEST_LOG" || true)" ) ]]; then echo 77777; exit 0; fi; exit 1`);
   executable("curl",`url=""; out=""
 while (($#)); do case "$1" in https://*) url="$1";; -o) shift; out="$1";; esac; shift; done
 [[ "$url" == https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/download/v* && -n "$out" ]] || exit 91
@@ -173,4 +180,54 @@ test("configured owner path is absolute and rejects a child symlink escape befor
   symlinkSync(sibling,join(f.root,"data","centraldark"));
   const escaped=f.run(["--status"]);assert.equal(escaped.status,1);assert.match(escaped.stderr,/Caminho local inválido/);
   assert.equal(f.actions(),"");assert.deepEqual(readdirSync(sibling),[]);
+});
+
+test("root default selector is explicit, no-tty and cancellation never start or download", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");
+  let r=f.run([],{CD_TEST_UID:"0"});assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stderr,/Terminal root não interativo/);
+  r=f.pty([],"0\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/escolher usuário/);assert.match(r.stdout,/Usar root explicitamente/);
+  r=f.pty([],"2\nnão\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Confirme root/);
+  r=f.run(["--user"],{CD_TEST_UID:"0"});assert.equal(r.status,2);assert.match(r.stderr,/sem sudo/);
+  assert.equal(f.actions(),"");assert.ok(!existsSync(f.state));
+});
+test("root active other user preserves binding, offers read-only status/check and no root install", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");
+  const state=join(f.env.HOME,".local","state","centraldark","desktop-commander-device.json");
+  mkdirSync(dirname(state),{recursive:true});writeFileSync(state,"fixture state",{mode:0o600});
+  const extra={CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1"};
+  let r=f.pty([],"0\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);
+  assert.match(r.stdout,/execução sob fixture/);assert.match(r.stdout,/Arquivo de vínculo local do usuário encontrado/);
+  assert.match(r.stdout,/transição controlada/);assert.doesNotMatch(r.stdout,/Usar root explicitamente/);
+  r=f.pty([],"1\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/runuser -u fixture -- .*\/bin\/bash -s -- --user .*--status/);
+  f.clear();r=f.pty([],"2\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/runuser -u fixture -- .*--check/);
+  assert.doesNotMatch(f.actions(),/curl|npm|systemctl|--enroll|--resume/);assert.equal(readFileSync(state,"utf8"),"fixture state");
+});
+test("root clean selected nonroot passes downloaded bytes without shell interpolation", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");const extra={CD_TEST_UID:"0"};
+  let r=f.pty([],"1\nfixture\n",false,extra);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/runuser -u fixture -- .*\/bin\/bash -s -- --user/);
+  f.clear();r=f.pty([],"1\nfixture;id\n",false,extra);assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stdout,/Nome de usuário inválido/);assert.equal(f.actions(),"");
+  r=f.pty([],"1\nfixture\n",true,extra);assert.equal(r.status,2,r.stdout+r.stderr);assert.match(r.stdout,/salve o instalador em arquivo/);assert.equal(f.actions(),"");
+});
+
+test("root clean explicitly confirmed mode reuses signed install under root identity", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  // Relocate only the fixture's three root paths. Never touch /opt, /var/lib or /etc/systemd.
+  const opt=join(f.root,"root-opt"),lib=join(f.root,"root-lib"),units=join(f.root,"root-units");
+  for(const d of [opt,lib,units])mkdirSync(d);
+  const rendered=readFileSync(f.script,"utf8")
+    .replace("resolve_owned_path /opt centraldark/desktop-commander","resolve_owned_path "+quote(opt)+" centraldark/desktop-commander")
+    .replace("resolve_owned_path /var/lib centraldark/desktop-commander-device.json","resolve_owned_path "+quote(lib)+" centraldark/desktop-commander-device.json")
+    .replace("resolve_owned_path /etc/systemd/system centraldark-device-agent.service","resolve_owned_path "+quote(units)+" centraldark-device-agent.service");
+  writeFileSync(f.script,rendered);
+  const denied=f.pty(["--root"],"\n",false,{CD_TEST_UID:"0",CD_TEST_GLOBAL_ACTIVE:"1"});
+  assert.equal(denied.status,1,denied.stdout+denied.stderr);assert.match(denied.stdout,/Outro agente apareceu/);
+  assert.equal(f.actions(),"");assert.ok(!existsSync(join(lib,"centraldark","desktop-commander-device.json")));
+  const r=f.pty([],"2\nroot\n",false,{CD_TEST_UID:"0"});assert.equal(r.status,0,r.stdout+r.stderr);
+  assert.match(r.stdout,/Agente ativo como root/);assert.match(f.actions(),/cli --enroll/);
+  assert.match(f.actions(),/systemctl enable --now centraldark-device-agent.service/);
+  assert.doesNotMatch(f.actions(),/runuser|systemctl --user/);
+  const unit=readFileSync(join(units,"centraldark-device-agent.service"),"utf8");
+  assert.match(unit,/^User=root$/m);assert.match(unit,/^Group=root$/m);
+  assert.ok(existsSync(join(lib,"centraldark","desktop-commander-device.json")));
+  assert.ok(!existsSync(f.state));
 });
