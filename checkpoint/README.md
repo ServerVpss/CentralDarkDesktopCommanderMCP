@@ -23,6 +23,54 @@
 - Próximo cursor: recuperar árvore do quadro e IDs dos nós, conferir ERD contra migrações, acrescentar representação claramente proposta da continuidade offline/eventos e vínculos de missão, se necessário, no mesmo quadro. Não regenerar por rotina. 
 - #OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; UTC 2027-01-01; escopo documentação SQL/FigJam; efeito criação do quadro e geração ERD confirmadas; teste retorno generate_diagram; contraprova get_figjam bloqueada por rate limit Starter; FIGMA_SYNC=PENDENTE_READBACK; FIXED_POINT=PENDENTE. Nenhuma alteração de runtime ou banco.
 
+### Projeção independente — Mermaid como fonte textual (decisão do CHEFE, 31/12/2026 Bahia)
+
+**Prioridade:** persistir informação e relacionamentos primeiro; desenhar sob demanda. O Figma não é requisito de execução, publicação SQL ou continuidade. O quadro e seu link permanecem preservados como projeção complementar, com FIGMA_SYNC=PENDENTE_READBACK enquanto faltar acesso. Não criar outro desenhador, fila, banco, relógio, catálogo normativo ou checkpoint. A fonte do diagrama é texto Mermaid no próprio checkpoint, referenciado à revisão das migrações, manifesto e evidências. O aplicativo, ChatGPT, Obsidian e projetor existente da Casa podem renderizar a mesma fonte conforme suas capacidades reais; não dependem de imagem pré-gerada nem de licença Figma.
+
+```mermaid
+flowchart TD
+    SQL["Supabase VPS - PostgreSQL existente"]
+    LIB["Biblioteca e contratos - 24 ativos, alvo 31"]
+    AUTH["Dispositivos, grants e reservas existentes"]
+    CALL["Chamadas, resultados e recibos persistidos"]
+    EVENTS["Eventos e ultimo estado comprovado - reconciliar estruturas"]
+    RECIPES["Receitas e referencias de missao - reconciliar estruturas"]
+    META["Projecao versionada - identidade, fonte Mermaid, revisao e hash"]
+    API["API MCP propria - consulta autorizada e execucao separadas"]
+    CP["Checkpoint e migracoes na MAIN - fonte normativa"]
+    CHAT["Chat - projecao sob demanda"]
+    CASA["Casa - projetor existente a confirmar"]
+    OBS["Obsidian - consumidor existente, sincronizacao a provar"]
+    FIG["FigJam - complemento, nao bloqueante"]
+    SQL --> LIB
+    SQL --> AUTH
+    SQL --> CALL
+    SQL --> EVENTS
+    SQL --> RECIPES
+    SQL -.-> META
+    CP --> META
+    LIB --> API
+    AUTH --> API
+    CALL --> API
+    EVENTS --> API
+    RECIPES --> API
+    META --> API
+    API --> CHAT
+    API --> CASA
+    API --> OBS
+    API -.-> FIG
+```
+
+O ERD da seção seguinte continua sendo o modelo relacional de referência. As caixas de eventos, receitas e projeção indicam objetivos de integração, não novas tabelas já aprovadas. O banco operacional deve persistir catálogo/contratos, autorizações, chamadas/recibos, estados, eventos, referências de receitas, missão e projeção recuperável por identidade estável; reutilizar estruturas existentes ou propor extensão mínima após auditoria do schema real. Para projeção, conservar fonte Mermaid ou referência imutável verificável, identificador lógico, revisão Git/SQL, hash, horário e estado de validação. Uma cópia de fonte no SQL, se necessária para leitura offline do Git, é snapshot/projeção derivada da revisão oficial, não segunda autoridade. Não registrar payloads privados, comandos brutos ou credenciais no diagrama. Consultar registros autorizados mesmo com Casa offline; somente execução nova depende de prontidão e grant válidos. Preservar separação entre recibo local, ACK servidor, processo encerrado e efeito comprovado.
+
+**Reuso encontrado:** BOOT da MAIN declara mermaid-skill e pretty-mermaid; seus SKILL.md retornaram 404 nos caminhos consultados, portanto execução não provada. O [README do Grafo Vivo](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/obsidian-plugin-grafo-vivo/README.md) referencia [Diagramas CentralDark](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/BRAIN/03-DOCUMENTACAO/03-GUIAS/DIAGRAMAS-CENTRALDARK.md). MC-ADMIN confirmou contrato do Obsidian, mas vault não configurado/acessível nesse runtime e sincronização bidirecional não provada. Resolver projetor/owner instalado da Casa antes de adicionar capacidade MCP; a capacidade proposta é ler/projetar a fonte existente, não criar motor de desenho. Não afirmar integração só por gerar Mermaid.
+
+**Delegação solicitada:** Codex da Casa, Terra com raciocínio médio se o modelo/nível estiver efetivamente disponível, pelo método existente recuperado; coordenação SOL e escritor técnico único. Recuperar checkpoint e candidato C13.8; verificar escritor ativo; primeira entrega é inventário somente leitura do Supabase VPS real e readback da edição incerta. Segundo lote: correlação/recibos offline, catálogo/contratos 31, logs e receita/diagrama, testes isolados e contraprova. Preparar e revisar migrações incrementais sem aplicar produção, ampliar grants, re-parear ou repetir operação incerta. Validar a fonte Mermaid e renderizar no consumidor existente após confirmar seu owner; publicar somente pelo fluxo autorizado. Não criar segundo executor. A delegação é PENDENTE até recibo real do Codex; não confundir este registro com despacho.
+
+**Aceite adicional:** mesma identidade/revisão de projeção recuperada pela API sem acesso ao Figma; representação coerente com schema verificado; leitura autorizada do histórico com Casa offline; nenhuma duplicação de fonte normativa; zero regressão da base 24. A integração integral do SQL permanece prioridade e não espera FigJam.
+
+#OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; data Bahia 31/12/2026; escopo delta documental da arquitetura e projeção; efeito Mermaid registrado, decisão do CHEFE preservada, Figma não bloqueante; teste/readback do documento a conferir; integração DB e handoff Codex ainda PENDENTES; FIXED_POINT=PENDENTE.
+
 ### Biblioteca, relacionamentos e responsabilidades
 
 Reutilizar o owner de cada estrutura. Nenhum banco, fila, executor, relógio, catálogo normativo ou ledger concorrente. O manifesto/repositório é a fonte versionada dos contratos e receitas; o banco deve refletir o catálogo publicado com identidade e versão verificáveis, e a API pode consultar/servir projeções autorizadas. Auditar schema e logger existentes antes de propor tabela adicional.
