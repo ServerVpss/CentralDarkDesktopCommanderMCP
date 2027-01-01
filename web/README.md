@@ -118,6 +118,10 @@ Publicação direta na MAIN autorizada pelo CHEFE; nenhuma nova branch. Restart 
 4. A regra de movimento infinito é específica para este indicador temporal de atividade real; não altera as proibições existentes de loops decorativos em outros componentes.
 5. Provar no alvo real: brilho atravessa somente as letras; mesma cadência/gradiente da fixture; dimensões sem deslocamento; ausência de animação no estado inativo; temas claro/escuro e reduced-motion; verificar a superfície afetada sem alterar auth, MCP, dados, rotas ou outros componentes. Comparar a receita com a fixture antes de declarar paridade.
 
+### Aplicação: sessão autenticada do painel de conta
+
+O rótulo de sessão verificada no rodapé conserva o ícone e a tipografia existente de 11px, herdada do painel. Por solicitação explícita do CHEFE (01/01/2027), somente esse texto recebe o efeito contínuo de 2.6s linear enquanto a sessão está autenticada. Esta é uma exceção visual específica: não representa processamento nem altera a regra geral de movimento. Com movimento reduzido ou ausência de suporte ao recorte de texto, o rótulo mantém a cor legível original. Nenhuma mudança de autenticação, autorização ou lógica da sessão. A fixture original permanece intacta.
+
 ### Referências técnicas
 
 - [MDN — linear-gradient](https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient)

@@ -162,6 +162,14 @@
 .cd-account-sidebar-profile>div { min-width:0; }
 .cd-account-sidebar-profile strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:500; }
 .cd-account-sidebar-profile small { display:flex; align-items:center; gap:4px; color:var(--muted-foreground); font-size:11px; margin-top:4px; }
+/* Text Shimmer: user-approved continuous effect on this verified session label only. */
+.cd-account-session-shimmer { --session-shimmer-base:#777780; --session-shimmer-shine:#ffffff; width:max-content; max-width:100%; }
+.cd-account[data-appearance="light"] .cd-account-session-shimmer { --session-shimmer-base:#85858d; --session-shimmer-shine:#25252b; }
+@supports (background-clip:text) or (-webkit-background-clip:text) {
+  .cd-account-session-shimmer { background:linear-gradient(105deg,var(--session-shimmer-base) 38%,var(--session-shimmer-shine) 49%,var(--session-shimmer-base) 60%); background-size:250% 100%; background-clip:text; -webkit-background-clip:text; background-position:-100% 0; animation:cd-account-session-shimmer 2.6s linear infinite; }
+  @keyframes cd-account-session-shimmer { from { color:transparent; -webkit-text-fill-color:transparent; background-position:150% 0; } to { color:transparent; -webkit-text-fill-color:transparent; background-position:-100% 0; } }
+  @media (prefers-reduced-motion:reduce) { .cd-account-session-shimmer { animation:none; background-position:50% 0; } }
+}
 .cd-account-back { display:flex; align-items:center; gap:8px; border-top:1px solid var(--border); padding:14px 7px 0; color:var(--muted-foreground); font-size:12px; text-decoration:none; }
 .cd-account-back:hover { color:var(--gold); }
 .cd-account-main { min-width:0; }
