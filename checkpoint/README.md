@@ -1333,3 +1333,43 @@ FIXED_POINT: false
 - **PENDENTE:** chamadas reais de criação/edição/leitura/comando no novo vínculo root, recibos correspondentes, aceite e remoção eventual da instalação antiga apenas após prova e autorização específica. Provas de bancada não são prova de efeito MCP de produção. Nada removido por consequência desta atualização documental.
 
 **Atualização 09:50:25 UTC:** o CHEFE confirmou no terminal a autorização local registrada, válida por 60 segundos e um único uso. Consumo pelo fluxo oficial, cinco permissões efetivas e chamadas MCP ainda aguardam contraprova neste ponto; nenhuma confirmação automatizada.
+
+## RASTRO — 2027-01-01 — prova real Contabo e nova intenção de autorização persistente
+
+```yaml
+MISSION_ID: CD-COMMANDER-NATIVE-PERMISSIONS-20270101
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: alpha3-contabo-real-read-and-persistent-intent
+FINDING_ID: repeat-local-approval-blocks-authorized-write
+DATA_ISO: 2027-01-01T09:56:30Z
+AGENTE: Jarvis / Reality Judge / integração
+OWNER: CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: c271c5b0109fc5c97e815aab8e00f66403b66fe9
+HEAD_SHA: c271c5b0109fc5c97e815aab8e00f66403b66fe9
+BLOB_SHA: 40ebe830f5576d5b36c40e5e805499b9732de316
+ARQUIVO: checkpoint/README.md
+LINHA: append after alpha.3 publication and root installation
+DESCOBERTA: cinco permissões efetivas no vínculo root, duas chamadas reais completas, escrita bloqueada por nova confirmação local.
+HIPOTESE: manter autorização persistente explícita por dispositivo e ferramenta sem confirmação repetida para o mesmo escopo aprovado, preservar limites e revogação.
+CAUSA: exigência de confirmação única por operação de efeito mesmo após autorização local das cinco ferramentas.
+BASELINE_T0: alpha.3, root UID0, um agente ativo, Casa 24 e vínculo antigo três preservados.
+MENOR_DELTA: investigação e candidato isolado do contrato de autorização persistente, não aplicado.
+TESTE: MCP Contabo real leitura, processos e tentativa única de escrita, sem substituir por SSH.
+RESULTADO_T1: leitura e processos completos, escrita cancelada antes da execução e arquivo ausente.
+CONTRAPROVA: leitura independente do estado da autorização e da ausência do arquivo; nenhum efeito por SSH.
+EVIDENCIA_SHA256: 1351f8beca6d5461cbd0eeb459b77f750d2c12c0990638e2f46638f8f6de2f1b
+RECIBO: leitura 67845852-8ac0-41d3-be24-1a135b1907a3; processos cc0c51e9-f8f3-4dd7-943f-fb68068d3952; tentativa escrita d069f2ff-35af-45ae-ad44-ab6a1b0d59da.
+STATUS: PENDENTE_CORRECAO_E_TESTE_REAL
+DEPENDENCIAS: contrato seguro aprovado, integração isolada, testes de escopo, revogação e efeito único, publicação autorizada.
+ULTIMO_PASS: cinco permissões efetivas, duas ferramentas MCP reais.
+NEXT_CURSOR: corrigir a confirmação redundante dentro da autorização persistente aprovada; provar criação, edição e execução pelo mesmo vínculo Contabo.
+FIXED_POINT: false
+```
+
+- Contraprova independente: autorização local do conjunto registrada às 09:50:19.153486 UTC; retorno OAuth consumido, sessão válida sem revogação, exatamente cinco permissões ativas e cinco provas nativas no dispositivo root novo. Casa 24 e antigo vínculo Ubuntu três inalterados. Não foram criadas permissões adicionais pela automação.
+- MCP selecionado exclusivamente pela conta Contabo: leitura de /etc/hostname retornou vmi3790535; lista retornou 486 processos reais. Recibos identificados no RASTRO acima. Não houve fallback.
+- Uma tentativa MCP de criar /var/tmp/centraldark-mcp-root-proof-20270101-259a3898.txt expirou por prazo de confirmação (confirmation_deadline), cancelada antes de ser assumida pelo agente. Contraprova independente por SSH somente leitura retornou ABSENT, sem arquivo ou link simbólico; nenhuma repetição, escrita ou aprovação por SSH. Edição e execução de comando ainda não realizadas nesse novo vínculo.
+- Nova intenção do CHEFE: uma autorização explícita e persistente no pareamento/seleção das ferramentas, respeitada nas operações posteriores dentro do mesmo escopo real, evitando repetir confirmação desnecessária. Revogação, identidade, dispositivo, ferramenta, parâmetros, política, prazo, controles locais e recibos seguem como limites verificáveis. Não significa autoridade irrestrita, mudança de usuário, instalação diferente, remoção de controles de segurança ou efeito fora do escopo aprovado. O contrato e suas provas serão reconciliados pelos responsáveis em bancada isolada; nenhuma autorização anterior será ampliada automaticamente.
+- A produção alpha.3 e o agente root permanecem ativos nesta atualização documental. Nova publicação só após critérios de aceite aplicáveis. Nenhum dado de sessão, código de autorização ou credencial registrado.
