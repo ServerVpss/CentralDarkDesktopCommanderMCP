@@ -58,10 +58,17 @@ async function consent(oauth,want,expected){
  const first=await fetch(host+'/authorize?'+params,{redirect:'manual'});assert.equal(first.status,303);
  const state=new URL(first.headers.get('location')).searchParams.get('state');
  const cb=await fetch(host+'/oauth/callback?'+new URLSearchParams({state,code:'fixture'}));const html=await cb.text();assert.equal(cb.status,200);
- assert.ok(html.includes('<option value="">Selecione</option>'));for(const id of expected)assert.ok(html.includes('value="'+id+'"'));for(const d of devices)if(!expected.includes(d.id))assert.ok(!html.includes('value="'+d.id+'"'));
+ // The current consent screen requires an explicit native radio selection.
+ const radios=Array.from(html.matchAll(/<input\b[^>]*\btype="radio"[^>]*>/g),m=>m[0]);
+ const deviceInputs=Array.from(html.matchAll(/<input\b[^>]*\bname="device"[^>]*>/g),m=>m[0]);
+ assert.equal(radios.length,expected.length);assert.deepEqual(deviceInputs,radios);
+ assert.ok(radios.every(tag=>/\srequired(?:\s|=|>)/.test(tag)&&!/\schecked(?:\s|=|>)/.test(tag)));
+ const radioIds=radios.map(tag=>/\svalue="([^"]+)"/.exec(tag)?.[1]);
+ assert.deepEqual(radioIds.sort(),[...expected].sort());
+ for(const d of devices)if(!expected.includes(d.id))assert.ok(!radioIds.includes(d.id));
  const ticket=/name="ticket" value="([^"]+)"/.exec(html)[1],csrf=/name="csrf" value="([^"]+)"/.exec(html)[1],cookie=cb.headers.get('set-cookie').split(';')[0];const count=prepares.length;
  const post=await fetch(host+'/authorize',{method:'POST',headers:{origin,cookie,'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({ticket,csrf,device:want,decision:'allow'}),redirect:'manual'});const body=await post.text();assert.equal(post.status,200);
- if(expected.includes(want)){assert.ok(body.includes('Aguardando'));assert.equal(prepares.length,count+1);assert.equal(prepares.at(-1).p_device,want);assert.equal(prepares.at(-1).p_policies.length,want===A.deviceId?24:31);}
+ if(expected.includes(want)){assert.ok(body.includes('Aguardando'));assert.equal(prepares.length,count+1);assert.equal(prepares.at(-1).p_device,want);assert.equal(prepares.at(-1).p_policies.length,want===A.deviceId?24:31);assert.deepEqual(prepares.at(-1).p_policies.map(p=>p.tool).sort(),(want===A.deviceId?oldRows:rows).map(p=>p.name).sort());}
  else{assert.ok(body.includes('access_denied'));assert.equal(prepares.length,count)}
  }finally{srv.closeAllConnections();await new Promise(resolve=>srv.close(resolve));}
 }
