@@ -817,3 +817,45 @@ FIXED_POINT: "SIM para remoção de duas releases e preservação dos ponteiros;
 
 **#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T06:59:35.000977Z; escopo retenção; duas versões removidas conforme ordem explícita. O menu novo ainda não foi publicado.
 
+---
+
+## RASTRO !MCCC — publicação do menu Glass e marcador dourado (01/01/2027)
+
+Continuidade dos deltas C13-WEB-NAV-GLASS-20270101 e C13-WEB-RELEASE-RETENTION-20270101-065935. Integração expressamente autorizada pelo CHEFE, preservando as outras frentes, sem novo executor ou publicador. Este registro conclui a documentação da publicação interrompida no chat; não altera novamente o CSS nem o runtime.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-WEB-NAV-GLASS-PUBLICATION-20270101
+FINDING_ID: WEB-NAV-ACTIVE-GLASS-GOLD-RAIL
+DATA_ISO: 2027-01-01T07:24:56.488043+00:00
+AGENTE: ChatGPT (integracao e conferencia; sem atribuir contraprova a outro agente)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: baf23e5a57b4d5ee2b1d219b2282bc28fcd535d6
+HEAD_SHA: baf23e5a57b4d5ee2b1d219b2282bc28fcd535d6
+BLOB_SHA: cac3b1b0e9757efd0e0499f03637ddc7a6e61805
+ARQUIVO: web/src/styles.css
+LINHA: "seletores .cd-account-nav a e [aria-current=page], pseudo-elemento ::before e reduced-motion"
+DESCOBERTA: "Candidato previamente compilado e registrado; checkout convergiu com MAIN, uma vaga de release disponível e lock livre antes da integração."
+HIPOTESE: "Promover somente o CSS de hash comprovado, usando o publicador existente, conserva as demais mudanças das equipes e acrescenta o marcador dourado/Glass."
+CAUSA: "CSS anterior sem marcador lateral; candidato antes isolado; retenção liberada no delta anterior."
+BASELINE_T0: "MAIN e VPS 7bcb1374fda327a9b97326d07d5deaa72a2228fe; CSS 65fe9bed900c1ea508173a2efe7e5be7a35a3f59; release ativa 3e1e8bcc1623ed17a7aeab17e30ec80d9853aabe01bc858dc96b2df50dadfcce; sete releases; fallback anterior de752ea4-46d2-4818-a87f-319b7c16c985."
+MENOR_DELTA: "Commit baf23e5a altera exclusivamente web/src/styles.css, blob idêntico ao candidato. Publicador build-watch existente promove artefato; Pages recebe os mesmos 16 arquivos, incluindo configuração de cabeçalhos, sem recompilação separada."
+TESTE: "61/61 testes do publicador integrado, zero falhas; build e CSS ativo conferidos. O turno de implementação relatou 8/8 cenários visuais em bancada com tema, largura, seleção, foco e movimento reduzido (hash registrado no commit); não equivale a render autenticado."
+RESULTADO_T1: "Caddy ativo ed339d728fe1d7d8f2f4fc73f2e2bae4c8463ea0b14314d18f16b6df5696dda1, previous preservado 3e1e8bcc1623ed17a7aeab17e30ec80d9853aabe01bc858dc96b2df50dadfcce. Pages d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4 ativo em produção success. Marcador CSS presente em ambas as origens."
+CONTRAPROVA: "Conferência HTTP separada às 07:24:56 UTC: Pages 15/15 arquivos servidos idênticos ao artefato; domínio principal 14/15 idênticos, HTML difere em bytes mas referências locais JS/CSS coincidem. Todos os 30 retornos HTTP 200. JS/CSS e digest iguais nas duas origens. Sem declaração de paridade integral do HTML ou verificação visual autenticada."
+EVIDENCIA_SHA256: 12571f303798e0dc8583e43882e07809050ba1b1a7f924191ca1d44667f319a9
+RECIBO: "RDC SSH PID 50988 (promoção, 61/61, PUBLICATION_PASS, SSH_EXIT=0), PID 43508 (conferência HTTP, SSH_EXIT=0); API Pages d49c61ac-d187-4a3d-bea1-fdcf78fdb6d4, success em 2027-01-01T07:08:09.892546Z. Hash acima do JSON canônico emitido pelo PID 43508."
+STATUS: "PUBLICADO / CADDY E PAGES ATIVOS / ASSETS CONFERIDOS / READBACK VISUAL AUTENTICADO PENDENTE"
+DEPENDENCIAS: "Mesmo publicador e rotas existentes; sem alteração de API, banco, permissões, DNS, Worker ou Caddyfile. Retenção novamente 8/8 após as duas publicações; nenhuma limpeza adicional autorizada neste delta."
+ULTIMO_PASS: "61/61, commit e blob conferidos, mesmo digest e CSS nas duas origens, watcher active e previous preservado."
+NEXT_CURSOR: "Conferir o marcador na sessão autenticada após atualização; preservar a pendência histórica da diferença HTML público. Antes de nova publicação, tratar retenção conforme autorização específica."
+FIXED_POINT: "SIM para integração do CSS, publicação dual e preservação da revisão anterior. PENDENTE para aceite visual autenticado e paridade integral de HTML; não declarar FIXED_POINT global."
+```
+
+**Provas:** [commit de implementação](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/commit/baf23e5a57b4d5ee2b1d219b2282bc28fcd535d6), [digest público](https://mcp.centralldark.com/_centraldark/build-version.json), [digest fallback](https://d49c61ac.centraldark-mcp.pages.dev/_centraldark/build-version.json). CSS servido `assets/index-Dr6O2f9l.css`, SHA-256 `b86c87c6b4590d2b7609b2038ba60be7a54aed480150cd11c75d60908caee886`; JS `assets/index-DXFoRT3D.js`, SHA-256 `922548b2d8a1d0f81cd052de86c9920881217f202297e11964c899624dec5245`; digest JSON SHA-256 `28c24de58f89fab4939470913ed6605eee6ea3940cf540c06474fc9cef9eec17`. HTML fallback `cd3cec5a83e59d18f825e9101be39eeaf64fb0eac3be1171d00af705f2179efd`; HTML público `ad053d6a431612da5986ddffe669eced71a765100ee64f4124c11be4bfdf9460`. Transferência compactada para Pages SHA-256 `6c97aecb184db5d53ed48cdea2a06e2b8f30d38689f825487136ca2ac8aefa3d`; 15 assets, zero ausentes, configurações especiais preservadas.
+
+**#OBSERVACOES#:** owner Commander Web; doc_ref checkpoint/README.md; UTC 2027-01-01T07:24:56.488043Z; escopo CSS do menu ativo e publicação incremental; código preservado na MAIN, efeito HTTP confirmado e regressão funcional não observada nos 61 testes. Manter os dois deltas anteriores e o histórico integral. Não confundir publicação com aceite visual pelo usuário.
+
