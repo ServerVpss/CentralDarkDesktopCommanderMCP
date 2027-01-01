@@ -1650,7 +1650,7 @@ RECIBO: "CI 53135870037 job 164542452524; release v0.3.8-alpha.4 commit c34d39ce
 STATUS: "PRODUCAO_ATUALIZADA_E_LEITURAS_MCP_COMPROVADAS"
 DEPENDENCIAS: "Mesma identidade, permissoes, assinatura, servicos e distribuicao; rollback pelo release anterior e imagem anterior. Sem alteracao do RDC."
 ULTIMO_PASS: "Alpha.4 em runtime e MCP leitura/listagem reais; instalacao antiga removida apos verificacao."
-NEXT_CURSOR: "Atualizacao solicitada concluida. Provas reais de efeitos continuos e OAuth OpenCode/Hermes ainda nao executadas nesta rodada; dependem de escopos efetivamente autorizados. Nao criar grants automaticamente."
+NEXT_CURSOR: "Atualizacao solicitada concluida. Provas reais de efeitos contínuos e OAuth OpenCode/Hermes ainda nao executadas nesta rodada; dependem de escopos efetivamente autorizados. Nao criar grants automaticamente."
 FIXED_POINT: "SIM para atualizacao assinada, runtime e operacoes de leitura verificadas; PENDENTE para aceite integral das capacidades de efeito e clientes OAuth externos."
 ```
 

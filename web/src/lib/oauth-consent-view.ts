@@ -11,6 +11,6 @@ export function authorizationEnded(error:unknown):boolean {
 }
 export function consentErrorMessage(error:unknown,fallback:string):string {
   return authorizationEnded(error)
-    ?"Esta solicitação já foi encerrada ou não está mais disponível. Volte à conexão atual no ChatGPT ou inicie uma nova, se necessário. Não reutilize esta aba."
+    ?"Esta solicitação já foi encerrada ou não está mais disponível. Volte ao aplicativo que iniciou a conexão e inicie uma nova, se necessário. Não reutilize esta aba."
     :fallback;
 }

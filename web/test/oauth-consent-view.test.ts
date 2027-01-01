@@ -27,6 +27,8 @@ test("authorization_not_found exibe explicação segura, sem ID nem mensagem bru
  assert.equal(authorizationEnded(expired),true);
  assert.equal(authorizationEnded({code:"oauth_authorization_not_found"}),true);
  assert.match(consentErrorMessage(expired,"Falha"),/já foi encerrada/);
+ assert.doesNotMatch(consentErrorMessage(expired,"Falha"),/ChatGPT/);
+ assert.match(consentErrorMessage(expired,"Falha"),/aplicativo que iniciou a conexão/);
  assert.ok(!consentErrorMessage(expired,"Falha").includes("raw private id"));
  assert.equal(authorizationEnded({status:404,message:"authorization not found"}),false);
  assert.equal(consentErrorMessage({code:"unexpected",message:"private"},"Falha"),"Falha");
