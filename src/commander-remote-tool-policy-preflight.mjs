@@ -96,3 +96,37 @@ export function validateRemoteToolArgs(tool,args){
   return e.validate(args)&&extraValidation(tool,args);
  }catch{return false;}
 }
+
+
+// Linux's exact native profiles are a subset of the canonical motor schema.
+// They never replace the canonical schema digest, local guard or exact grant.
+const linuxObject=(properties,required=[])=>({type:'object',properties,required,additionalProperties:false});
+const safeInteger=(minimum=Number.MIN_SAFE_INTEGER,maximum=Number.MAX_SAFE_INTEGER)=>({type:'integer',minimum,maximum});
+const localPath={type:'string',minLength:1,maxLength:65536,pattern:'^/[^\\u0000]*$'};
+const text={type:'string',maxLength:65536};
+const nonempty={...text,minLength:1};
+const legacyLinux={
+ read_file:linuxObject({path:{const:'/etc/hostname'},isUrl:{const:false},offset:{const:0},length:{const:1}},['path']),
+ list_processes:linuxObject({}),
+ start_process:linuxObject({command:{enum:['hostname','/usr/bin/hostname']},timeout_ms:safeInteger(1000,10000)},['command','timeout_ms']),
+};
+const nativeLinux={
+ read_file:linuxObject({path:localPath,isUrl:{const:false},offset:safeInteger(),length:safeInteger(0)},['path']),
+ write_file:linuxObject({path:localPath,content:text,mode:{enum:['rewrite','append']}},['path','content']),
+ edit_block:linuxObject({file_path:localPath,old_string:nonempty,new_string:text,expected_replacements:safeInteger(1)},['file_path','old_string','new_string']),
+ list_processes:linuxObject({}),
+ start_process:linuxObject({command:nonempty,timeout_ms:safeInteger(1,30000),shell:nonempty,verbose_timing:{type:'boolean'}},['command','timeout_ms']),
+};
+const linuxProfiles=new Map([['linux-native-v1',legacyLinux],['linux-native-v2',nativeLinux]]);
+const linuxValidators=new Map([...linuxProfiles].map(([profile,tools])=>[profile,new Map(Object.entries(tools).map(([tool,schema])=>[tool,ajv.compile(schema)]))]));
+export function linuxNativeProfileSchema(tool,profile){
+ const schemas=linuxProfiles.get(profile);
+ return schemas&&Object.prototype.hasOwnProperty.call(schemas,tool)?structuredClone(schemas[tool]):null;
+}
+export function validateLinuxNativeToolArgs(tool,args,profile){
+ try{
+  const validate=linuxValidators.get(profile)?.get(tool);
+  return !!validate&&validateRemoteToolArgs(tool,args)&&validate(args)&&
+   !(profile==='linux-native-v2'&&tool==='start_process'&&(args.shell==='node:local'||!args.command.trim()||args.command.includes('\u0000')||args.shell!==undefined&&(!args.shell.trim()||args.shell.includes('\u0000'))));
+ }catch{return false;}
+}

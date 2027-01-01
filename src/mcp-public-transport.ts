@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {CommanderExactPublicTools,publicExactDescriptor} from './commander-exact-public-tools.js';
+import {linuxNativeProfileSchema,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {ListToolsRequestSchema,CallToolRequestSchema,type ListToolsResult,type CallToolResult} from '@modelcontextprotocol/sdk/types.js';
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -15,12 +16,13 @@ const DESCRIPTORS=JSON.parse(readFileSync(new URL('./commander-tool-manifest.jso
 const authDescriptor=(scope:string)=>[{type:'oauth2',scopes:[scope]}];
 const withAuth=(d:any,scope:string)=>({...d,securitySchemes:authDescriptor(scope),_meta:{...(d._meta??{}),securitySchemes:authDescriptor(scope)}});
 const legacyDescriptor=()=>withAuth({name:TOOL,title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false}},SCOPE);
-const exactDescriptors=()=>DESCRIPTORS.filter((t:any)=>t.name!==TOOL).map((t:any)=>withAuth(publicExactDescriptor(t),'mcp.tools'));
+type StepUpPolicy={tool:string;linuxProfile?:LinuxNativeProfile};
+const exactDescriptors=(policies:StepUpPolicy[],legacy:boolean)=>DESCRIPTORS.filter((t:any)=>(!legacy||t.name!==TOOL)&&policies.some(p=>p.tool===t.name)).map((t:any)=>withAuth(publicExactDescriptor(t,policies.find(p=>p.tool===t.name)?.linuxProfile),'mcp.tools'));
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export type CommanderMcpPrincipal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type Receipt={call_id:string;status:string;result:unknown};
 export type CommanderMcpQueue={deviceDeadline:(p:CommanderMcpPrincipal)=>Promise<number|null>;enqueueOnce:(p:CommanderMcpPrincipal,key:string,deadline:string)=>Promise<string|null>;result:(p:CommanderMcpPrincipal,id:string)=>Promise<Receipt|null>};
-type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools;stepUpAvailable?:(p:CommanderMcpPrincipal)=>Promise<boolean>};
+type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools;stepUpPolicies?:(p:CommanderMcpPrincipal)=>Promise<StepUpPolicy[]|null>};
 type Session={p:CommanderMcpPrincipal;server:McpServer|Server;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;aborters:Map<string,AbortController>;seen:number};
 const same=(a:CommanderMcpPrincipal,b:CommanderMcpPrincipal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.resource===b.resource&&a.grantId===b.grantId&&a.deviceId===b.deviceId&&a.scopes.length===b.scopes.length&&a.scopes.every((x,i)=>x===b.scopes[i]);
 const idKey=(id:unknown)=>typeof id==='string'&&id.length>0&&id.length<=128?'s:'+id:typeof id==='number'&&Number.isSafeInteger(id)?'n:'+id:null;
@@ -91,23 +93,33 @@ return error('Tempo de confirmação encerrado; nenhuma outra execução iniciad
 if(server instanceof Server){
  const exactTools=this.options.exactTools;
  if(!exactTools){this.release(s);return null;}
- const stepUp=async(token:string)=>{try{const a=await this.identity(token);return !!a&&same(s.p,a)&&!s.closed&&!!this.options.stepUpAvailable&&await bounded(this.options.stepUpAvailable(a));}catch{return false;}};
+ const stepUp=async(token:string):Promise<StepUpPolicy[]>=>{try{
+  const a=await this.identity(token);if(!a||!same(s.p,a)||s.closed||!this.options.stepUpPolicies)return [];
+  const rows=await bounded(this.options.stepUpPolicies(a));
+  if(!Array.isArray(rows)||rows.length<1||rows.length>31||new Set(rows.map(x=>x.tool)).size!==rows.length||
+   rows.some(x=>!DESCRIPTORS.some((d:any)=>d.name===x.tool)||(x.linuxProfile!==undefined&&!linuxNativeProfileSchema(x.tool,x.linuxProfile))))return [];
+  return rows;
+ }catch{return [];}};
+ const legacyAvailable=async()=>{try{const expiry=await bounded(this.options.queue.deviceDeadline(s.p));return typeof expiry==='number'&&Number.isFinite(expiry)&&expiry>Date.now()+1000;}catch{return false;}};
  server.setRequestHandler(ListToolsRequestSchema,async(_request,extra)=>{
   const token=extra.authInfo?.token;if(!token||!s.id||s.closed||extra.signal.aborted)return {tools:[]};
   if(exact){const tools=await exactTools.list(token,s.p);return {tools:tools.map(t=>withAuth(t,'mcp.tools'))} as ListToolsResult;}
-  const tools=[legacyDescriptor(),...(await stepUp(token)?exactDescriptors():[])];
+  const [legacyReady,policies]=await Promise.all([legacyAvailable(),stepUp(token)]);
+  const legacy=legacyReady&&!policies.some(t=>t.linuxProfile!==undefined);
+  const tools=[...(legacy?[legacyDescriptor()]:[]),...exactDescriptors(policies,legacy)];
   return {tools} as ListToolsResult;
  });
  server.setRequestHandler(CallToolRequestSchema,async(request,extra)=>{
   const token=extra.authInfo?.token,id=idKey(extra.requestId);
   if(!token||!id||!s.id||s.closed||extra.signal.aborted)return {isError:true,content:[{type:'text',text:'Sessão inválida.'}]};
   if(!exact){
-   if(request.params.name===TOOL){
+   const policies=await stepUp(token);
+   if(request.params.name===TOOL&&!policies.some(t=>t.linuxProfile!==undefined)&&await legacyAvailable()){
     const args=request.params.arguments??{};
     if(Object.keys(args).length!==0)return {isError:true,content:[{type:'text',text:'Argumentos inválidos.'}]};
     return await legacyCall(args,extra) as CallToolResult;
    }
-   if(DESCRIPTORS.some((t:any)=>t.name===request.params.name)&&await stepUp(token)){
+   if(policies.some(t=>t.tool===request.params.name)){
     return {isError:true,content:[{type:'text',text:'Autorize as capacidades adicionais no dispositivo antes de executar.'}],_meta:{'mcp/www_authenticate':[`Bearer resource_metadata="${this.metadata}", error="insufficient_scope", error_description="Authorize the selected device capabilities", scope="mcp.tools"`]}};
    }
    return {isError:true,content:[{type:'text',text:'Ferramenta não autorizada.'}]};

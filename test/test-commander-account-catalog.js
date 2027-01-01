@@ -21,7 +21,7 @@ function snapshot(owner,session){
  return {ok:true,user_id:owner,session_id:session,as_of:now,devices:[{device_id:owner===A?D:E,device_name:owner===A?'fixture A':'fixture B',presence:'online',tools}]};
 }
 let calls=[],fault='',badIdentity=false;
-const backend=new RemoteHttpBackend({publishableKey:'fixture',serviceRoleKey:'',fetchImpl:async(url,o)=>{
+const backend=new RemoteHttpBackend({publishableKey:'fixture',serviceRoleKey:'',nativeReceiptV2Enabled:false,fetchImpl:async(url,o)=>{
  assert.match(String(url),/\/auth\/v1\/user$/);const sub=JSON.parse(Buffer.from(o.headers.Authorization.split('.')[1],'base64url')).sub;
  return Response.json({id:badIdentity?'mismatch':sub});
 }});
@@ -53,6 +53,18 @@ backend.admin={rpc(name,args){calls.push({name,args});return {abortSignal:async(
  case 'denied':Object.assign(config,{last_status:'denied',verification:'unknown',receipt_at:now,failure_class:'authorization'});break;
  case 'false-denied':Object.assign(config,{last_status:'denied',verification:'unknown',receipt_at:now,failure_class:'none'});break;
  case 'failed':Object.assign(other,{last_status:'failed',verification:'failed',failure_class:'unknown'});break;
+ case 'typed':Object.assign(config,{last_outcome:'verified_result'});Object.assign(other,{last_outcome:'unverified_result'});break;
+ case 'typed-auth':Object.assign(config,{last_outcome:'authorization_rejected',last_status:'failed',verification:'failed',failure_class:'authorization',receipt_at:now});break;
+ case 'typed-auth-wrong-class':Object.assign(config,{last_outcome:'authorization_rejected',last_status:'failed',verification:'failed',failure_class:'unknown',receipt_at:now});break;
+ case 'legacy-auth-false':Object.assign(config,{last_status:'failed',verification:'failed',failure_class:'authorization',receipt_at:now});break;
+ case 'typed-other-false-auth':Object.assign(config,{last_outcome:'tool_internal_failure',last_status:'failed',verification:'failed',failure_class:'authorization',receipt_at:now});break;
+ case 'typed-failure':Object.assign(other,{last_outcome:'tool_internal_failure',last_status:'failed',verification:'failed',failure_class:'unknown'});break;
+ case 'typed-local':Object.assign(config,{last_outcome:'local_policy_rejected',last_status:'failed',verification:'failed',failure_class:'unknown',receipt_at:now});break;
+ case 'typed-os':Object.assign(config,{last_outcome:'os_permission_denied',last_status:'failed',verification:'failed',failure_class:'unknown',receipt_at:now});break;
+ case 'typed-invalid':Object.assign(other,{last_outcome:'tool_internal_failure'});break;
+ case 'typed-unknown':Object.assign(other,{last_outcome:'not_an_outcome',last_status:null});break;
+ case 'typed-contradiction':Object.assign(config,{last_outcome:'unverified_result'});break;
+ case 'typed-ambiguous':Object.assign(config,{last_outcome:null,last_status:null,verification:'unknown',failure_class:'unknown',receipt_at:now});break;
  case 'empty':data.devices=[];break;
  }
  return {data,error:null};
@@ -74,7 +86,18 @@ try{
  fault='failed';assert.equal((await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='move_agent_cursor').failure_class,'unknown');
  fault='denied';const denied=(await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config');assert.equal(denied.failure_class,'authorization');assert.equal(denied.verification,'unknown');assert.equal(denied.last_status,'denied');assert.equal(denied.last_success_at,at);
  fault='empty';assert.deepEqual((await(await status(get(),200)).json()).devices,[]);
- fault='';const count=calls.length;
+ fault='typed';assert.equal(Object.hasOwn((await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config'),'last_outcome'),false);
+ // Gate only affects public projection; trust boundary still validates typed SQL fields.
+ fault='typed-auth';const oldAuth=(await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config');assert.equal(oldAuth.failure_class,'unknown');assert.equal(Object.hasOwn(oldAuth,'last_outcome'),false);assert.equal(oldAuth.last_success_at,at);
+ backend.nativeReceiptV2Enabled=true;
+ fault='typed';const typed=(await(await status(get(),200)).json()).devices[0].tools;assert.equal(typed.find(x=>x.name==='get_config').last_outcome,'verified_result');assert.equal(typed.find(x=>x.name==='move_agent_cursor').last_outcome,'unverified_result');
+ fault='typed-failure';assert.equal((await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='move_agent_cursor').last_outcome,'tool_internal_failure');
+ fault='typed-auth';const typedAuth=(await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config');assert.equal(typedAuth.last_outcome,'authorization_rejected');assert.equal(typedAuth.last_status,'failed');assert.equal(typedAuth.failure_class,'authorization');assert.equal(typedAuth.verification,'failed');assert.equal(typedAuth.last_success_at,at);
+ for(const [feature,outcome] of [['typed-local','local_policy_rejected'],['typed-os','os_permission_denied']]){fault=feature;const projected=(await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config');assert.equal(projected.last_outcome,outcome);assert.equal(projected.last_status,'failed');assert.equal(projected.failure_class,'unknown');assert.equal(projected.last_success_at,at);}
+ fault='typed-ambiguous';const ambiguous=(await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config');assert.equal(ambiguous.last_outcome,null);assert.equal(ambiguous.last_status,null);assert.equal(ambiguous.last_success_at,at);assert.equal(ambiguous.verification,'unknown');
+ for(const name of ['typed-invalid','typed-unknown','typed-contradiction','typed-auth-wrong-class','legacy-auth-false','typed-other-false-auth']){fault=name;await status(get(),503);}
+ fault='';assert.equal((await(await status(get(),200)).json()).devices[0].tools.find(x=>x.name==='get_config').last_outcome,null);
+ const count=calls.length;
  const options=await status(fetch(base+path,{method:'OPTIONS',headers:{Origin:'https://mcp.centralldark.com'}}),204);assert.equal(options.headers.get('access-control-allow-origin'),'https://mcp.centralldark.com');assert.equal(options.headers.get('allow'),'GET, OPTIONS');
  await status(fetch(base+path,{method:'OPTIONS',headers:{Origin:'https://other.invalid'}}),403);
  await status(fetch(base+path,{method:'POST',headers:authA}),405);

@@ -2,10 +2,12 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import fs from 'node:fs';
 import {projectHistoricalReceipt} from './commander-exact-public-tools.js';
 import {createHash} from 'node:crypto';
+import {nativeOutcomeTerminal,type NativeDispatchOutcome} from './commander-native-receipt.js';
+import type {LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type P={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
 type ExactRow={name:string;policyDigest:string;schemaDigest:string;effect:string;guard:string};
-type ConfirmedNative={policyDigest:string;schemaDigest:string;guard:string};
+type ConfirmedNative={policyDigest:string;schemaDigest:string;guard:string;linuxProfile?:LinuxNativeProfile};
 type Readiness={
  // Trusted backend must provide current, device-bound runtime evidence from native.
  // Never accept caller-supplied metadata or a hardcoded true as implementation proof.
@@ -30,7 +32,7 @@ export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,
   const row:ExactRow=matches[0];
   const proof=await readiness.nativeProof(p,row);
   if(!proof||proof.policyDigest!==row.policyDigest||proof.schemaDigest!==row.schemaDigest||proof.guard!==row.guard)return null;
-  return {...p,tool,scope:'mcp.tools',active:true as const,policyDigest:row.policyDigest,schemaDigest:row.schemaDigest,effect:row.effect,guard:row.guard};
+  return {...p,tool,scope:'mcp.tools',active:true as const,policyDigest:row.policyDigest,schemaDigest:row.schemaDigest,effect:row.effect,guard:row.guard,...(proof.linuxProfile?{linuxProfile:proof.linuxProfile}:{})};
  }
  return {
   exactAuthority,
@@ -67,8 +69,9 @@ export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,
    const proof=await readiness.nativeProof(grant,row);
    if(!proof||proof.policyDigest!==row.policyDigest||proof.schemaDigest!==row.schemaDigest||proof.guard!==row.guard||end<=Date.now()||!permitted(grant))return null;
    if(['pending','approved','denied','cancelled'].includes(d.decision)&&!d.call_id)return {reservation_id:id,decision:d.decision};
-   if(d.call_id!==id||!['pending','executing','completed','failed','cancelled','timeout'].includes(d.status))return null;
-   return {reservation_id:id,call_id:id,status:d.status,result:d.result};
+   if(d.call_id!==id||!['pending','executing','completed','failed','cancelled','timeout','timed_out'].includes(d.status))return null;
+   const nativeOutcome=d.native_outcome===null||d.native_outcome===undefined?null:nativeOutcomeTerminal(d.native_outcome)===d.status?d.native_outcome as NativeDispatchOutcome:null;
+   return {reservation_id:id,call_id:id,status:d.status,result:d.result,...(nativeOutcome?{native_outcome:nativeOutcome}:{})};
   },
   async cancelInflight(grant:P&{tool:string;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string},id:string,argsDigest:string){
    if(!readiness||!UUID.test(id)||!hex.test(argsDigest)||!grant.policyDigest||!hex.test(grant.policyDigest))return false;

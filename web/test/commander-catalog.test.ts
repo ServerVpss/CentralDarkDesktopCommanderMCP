@@ -31,3 +31,25 @@ test("generic failed, timeout, completed unknown never become ON or QUEBRADO",()
 test("reject falsely confirmed missing proof and future receipt timestamp",()=>{
   const raw=payload() as any;raw.devices[0].tools[0].verification="confirmed";assert.throws(()=>readCatalog(raw,expected));raw.devices[0].tools[0]={...make({receipt_at:"2027-01-02T00:00:00Z"})};assert.throws(()=>readCatalog(raw,expected));
 });
+
+test("typed failed receipt is sanitized, failed-only and never ON",()=>{
+  for(const [last_outcome,label] of [["local_policy_rejected","Ação recusada pelas regras locais"],["os_permission_denied","Sem permissão no sistema"]] as const){
+    const raw=payload() as any;
+    Object.assign(raw.devices[0].tools[0],{availability:"ready",verification:"failed",last_status:"failed",failure_class:"unknown",receipt_at:at,last_success_at:earlier,last_outcome,raw_reason:"private"});
+    const t=readCatalog(raw,expected).devices[0].tools[0];
+    assert.equal(t.last_outcome,last_outcome);
+    assert.equal(t.last_success_at,earlier);
+    assert.equal("raw_reason" in t,false);
+    assert.equal(receiptLabel(t),label);
+    assert.equal(toolStatus(t,"online"),"PENDENTE");
+    for(const change of [{last_status:"completed"},{verification:"unknown"},{failure_class:"authorization"},{receipt_at:null},{last_outcome:"untrusted"}]){
+      const bad=structuredClone(raw);
+      Object.assign(bad.devices[0].tools[0],change);
+      assert.throws(()=>readCatalog(bad,expected));
+    }
+  }
+  const old=payload() as any;
+  old.devices[0].tools[0].last_outcome=null;
+  assert.equal("last_outcome" in readCatalog(old,expected).devices[0].tools[0],false);
+  assert.equal("last_outcome" in readCatalog(payload(),expected).devices[0].tools[0],false);
+});

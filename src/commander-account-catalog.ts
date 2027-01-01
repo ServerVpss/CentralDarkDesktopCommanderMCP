@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { nativeOutcomeTerminal } from './commander-native-receipt.js';
 
 type Owner = { sub: string; session_id: string };
 type RecordValue = Record<string, unknown>;
@@ -31,8 +32,11 @@ const statuses=['pending','executing','completed','failed','cancelled','timed_ou
 const failureClasses=['none','timeout','authorization','cancelled','unknown'] as const;
 const rowKeys=['name','effect','guard','schema_digest','availability','verification','receipt_at','last_success_at','last_status','failure_class'] as const;
 const deviceKeys=['device_id','device_name','presence','tools'] as const;
-function projectTool(row:unknown,presence:string,asOf:number){
- if(!object(row)||!keys(row,rowKeys)||typeof row.name!=='string')return null;
+function projectTool(row:unknown,presence:string,asOf:number,includeTyped:boolean){
+ if(!object(row)||(!keys(row,rowKeys)&&!keys(row,[...rowKeys,'last_outcome']))||typeof row.name!=='string')return null;
+ const lastOutcome=Object.prototype.hasOwnProperty.call(row,'last_outcome')?row.last_outcome:null;
+ if(lastOutcome!==null){const terminal=nativeOutcomeTerminal(lastOutcome);if(terminal===null||terminal!==row.last_status)return null;}
+ if(lastOutcome==='unverified_result'&&row.verification==='confirmed')return null;
  const def=definitions.get(row.name);
  if(!def||row.effect!==def.effect||row.guard!==def.guard||row.schema_digest!==def.schema_digest||
     !member(availability,row.availability)||!member(verifications,row.verification)||
@@ -44,16 +48,17 @@ function projectTool(row:unknown,presence:string,asOf:number){
  if(row.verification==='confirmed'&&(row.last_status!=='completed'||row.last_success_at===null||row.receipt_at!==row.last_success_at||row.failure_class!=='none'))return null;
  if(row.verification==='untested'&&(row.receipt_at!==null||row.last_success_at!==null||row.last_status!==null||row.failure_class!=='none'))return null;
  if(row.verification==='failed'&&row.last_status!=='failed')return null;
- if(row.last_status==='failed'&&row.failure_class!=='unknown')return null;
+ if(row.last_status==='failed'&&row.failure_class!==(lastOutcome==='authorization_rejected'?'authorization':'unknown'))return null;
  if(row.last_status==='denied'&&(row.failure_class!=='authorization'||row.verification!=='unknown'))return null;
  if(row.last_status==='cancelled'&&row.failure_class!=='cancelled')return null;
  if(row.last_status==='timed_out'&&(row.failure_class!=='timeout'||row.verification==='confirmed'||row.verification==='failed'))return null;
  return {name:row.name,...def,availability:row.availability,verification:row.verification,
-   receipt_at:row.receipt_at,last_success_at:row.last_success_at,last_status:row.last_status,failure_class:row.failure_class};
+   receipt_at:row.receipt_at,last_success_at:row.last_success_at,last_status:row.last_status,failure_class:!includeTyped&&row.last_status==='failed'&&lastOutcome==='authorization_rejected'?'unknown':row.failure_class,
+   ...(includeTyped?{last_outcome:lastOutcome}:{})};
 }
 /** Reject malformed/foreign/partial snapshots; no raw result, arguments,
  * grant IDs, session identifiers, policy payload or native data enters output. */
-export function projectAccountCatalog(value:unknown,owner:Owner){
+export function projectAccountCatalog(value:unknown,owner:Owner,includeTyped=false){
  if(!object(value)||!keys(value,['ok','user_id','session_id','as_of','devices'])||value.ok!==true||
     value.user_id!==owner.sub||value.session_id!==owner.session_id||!isDate(value.as_of)||
     !Array.isArray(value.devices)||value.devices.length>200||definitions.size!==31)return null;
@@ -66,7 +71,7 @@ export function projectAccountCatalog(value:unknown,owner:Owner){
      !member(presences,device.presence)||!Array.isArray(device.tools)||device.tools.length!==definitions.size)return null;
   const rows=new Map<string,NonNullable<ReturnType<typeof projectTool>>>();
   for(const raw of device.tools){
-   const row=projectTool(raw,device.presence,asOf);
+   const row=projectTool(raw,device.presence,asOf,includeTyped);
    if(!row||rows.has(row.name))return null;
    rows.set(row.name,row);
   }

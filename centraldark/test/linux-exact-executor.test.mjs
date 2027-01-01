@@ -13,7 +13,7 @@ const fixtureHostname = "vmi3790535-fixture";
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const manifest = readFileSync(new URL("../../src/commander-tool-manifest.json",import.meta.url));
 
-async function fixture() {
+async function fixture({receiptVersion,rawResult,elapsed}={}) {
   let session = {device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent",token:"X".repeat(43)};
   const identity = {device_id:session.device_id,owner_id:session.owner_user_id,native_session_id:randomUUID(),
     request_session_id:randomUUID(),scope:"mcp.tools",client_id:"https://chatgpt.com/oauth/client.json",resource:origin+"/api/mcp"};
@@ -28,7 +28,7 @@ async function fixture() {
   let alteredClaim = false;
   let pending = [];
   const executor = createLinuxExactExecutor({
-    manifestBytes:manifest,sessionFile:join(tmpdir(),"custom XDG config","device.json"),now:()=>clock,localHostname:()=>fixtureHostname,
+    profile:"linux-native-v1",manifestBytes:manifest,...(elapsed?{elapsed}:{}),sessionFile:join(tmpdir(),"custom XDG config","device.json"),now:()=>clock,localHostname:()=>fixtureHostname,
     getSession:()=>session,saveSession:delta=>{session={...session,...delta};},
     fileGuard:()=>true,event:message=>activity.events.push(message),
     permit:(kind,binding)=>approvals.delete(kind+":"+binding.id+":"+binding.digest+":"+(binding.policyDigest??"")),
@@ -39,7 +39,7 @@ async function fixture() {
         const text = name==="list_processes" ? "PID: 4, Command: /usr/bin/node PRIVATE_ARG, CPU: 0.1, Memory: 1.3"
           : name==="read_file" ? "[Reading 1 lines from start (total: 1 lines, 0 remaining)]\n\n"+fixtureHostname
           : "Process started with PID 7 (shell: /bin/sh)\nInitial output:\n"+fixtureHostname+"\n\n✅ Process 7 has finished execution";
-        return {content:[{type:"text",text}]};
+        return rawResult ? rawResult(name,text) : {content:[{type:"text",text}]};
       }
     }),
     closeEngine:async()=>{activity.closes++;},
@@ -68,8 +68,9 @@ async function fixture() {
       }
       if(p===callBase+"/claim") {
         assert.deepEqual(data,{args_digest:proposal.args_digest,policy_digest:proposal.policy_digest});
-        return reply({...proposal,decision:"approved",call_id:proposal.reservation_id,claim_id:randomUUID(),
-          tool_name:proposal.tool,tool_args:alteredClaim ? {command:"different command"} : proposal.args,timeout_at:deadline});
+        return Response.json({ok:true,data:{...proposal,decision:"approved",call_id:proposal.reservation_id,claim_id:randomUUID(),
+          tool_name:proposal.tool,tool_args:alteredClaim ? {command:"different command"} : proposal.args,timeout_at:deadline}},
+          receiptVersion?{headers:{"X-CentralDark-Native-Receipt-Version":receiptVersion}}:undefined);
       }
       if(p===callBase+"/finish") {
         activity.finishes.push(data);
@@ -186,4 +187,44 @@ test("Linux owner-only permit is exact, one-use and rejects symlinks", {skip:pro
     symlinkSync("/etc/hostname",join(dir,"linux-mcp-approvals","hostname-"+binding.id));
     assert.equal(consumeLinuxPermit(session,"hostname",binding),false);
   } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+
+test("native receipt v2 negotiated only by exact claim header; redacted complete process result verified",async()=>{
+  for(const receiptVersion of [undefined,"native_dispatch_v9","native_dispatch_v2"]){
+    const ctx=await fixture({receiptVersion});
+    ctx.grantPermit();await ctx.executor.poll();ctx.call("list_processes",{});await ctx.executor.poll();
+    const [r]=ctx.activity.finishes;
+    assert.equal(ctx.activity.engine.length,1);
+    assert.equal(r.status,"completed");
+    assert.equal(r.native_receipt.version,receiptVersion==="native_dispatch_v2"?"native_dispatch_v2":"native_dispatch_v1");
+    assert.equal(r.native_receipt.outcome,receiptVersion==="native_dispatch_v2"?"verified_result":undefined);
+    assert.ok(!JSON.stringify(r).includes("PRIVATE_ARG"));
+  }
+});
+test("v2 never verifies partial/malformed/duplicate/empty results or generic errors",async()=>{
+  for(const variant of ["partial","duplicate","empty","error","throw","truncated"]){
+    const ctx=await fixture({receiptVersion:"native_dispatch_v2",rawResult:(name,text)=>{
+      if(variant==="throw")throw Error("private unexplained error");
+      if(variant==="error")return {isError:true,content:[{type:"text",text:"private error"}]};
+      const payload=variant==="partial"?text+"\nmalformed":
+        variant==="duplicate"?text+"\n"+text:variant==="empty"?"":
+        Array.from({length:5001},(_,i)=>"PID: "+(i+1)+", Command: node, CPU: 0, Memory: 0").join("\n");
+      return {content:[{type:"text",text:payload}]};
+    }});
+    ctx.grantPermit();await ctx.executor.poll();ctx.call("list_processes",{});await ctx.executor.poll();
+    const [r]=ctx.activity.finishes;
+    assert.equal(ctx.activity.engine.length,1);
+    assert.equal(r.native_receipt.outcome,r.status==="completed"?"unverified_result":"unclassified_failure");
+    assert.notEqual(r.native_receipt.outcome,"verified_result");
+    assert.ok(!JSON.stringify(r).includes("private error"));
+  }
+});
+test("unsupported measured timing is null, no fake exact duration; other tools remain unverified",async()=>{
+  let clock=0;
+  const ctx=await fixture({receiptVersion:"native_dispatch_v2",elapsed:()=>{clock+=50001;return clock;}});
+  ctx.grantPermit();await ctx.executor.poll();ctx.call("read_file",{path:"/etc/hostname"});await ctx.executor.poll();
+  const [r]=ctx.activity.finishes;
+  assert.equal(r.status,"completed");
+  assert.deepEqual(r.native_receipt,{version:"native_dispatch_v2",terminal:"completed",outcome:"unverified_result",native_dispatch_elapsed_ms:null});
 });

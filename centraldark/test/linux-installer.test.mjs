@@ -172,6 +172,9 @@ test("signed clean install, native PTY menu, pipe/no-color/noninteractive and ex
   let r=f.run();assert.equal(r.status,1);assert.equal(f.actions(),"");assert.ok(!existsSync(f.state));
   r=f.pty([],"\n");assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Agente ativo/);
   assert.ok(existsSync(f.state)&&existsSync(f.unit));const saved=readFileSync(f.state);
+  const userUnit=readFileSync(f.unit,"utf8");
+  assert.equal((userUnit.match(/^NoNewPrivileges=true$/gm)||[]).length,1);
+  assert.doesNotMatch(userUnit,/^(?:User|Group)=/m);
   assert.match(f.actions(),/cli --enroll/);assert.equal((f.actions().match(/^curl$/gm)||[]).length,3);f.clear();
   r=f.pty([],"0\n");assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/CENTRALDARK  \/  DESKTOP COMMANDER MCP/);assert.match(r.stdout,/\x1b\[38;5;220m/);
   assert.match(r.stdout,/SALVO/);assert.match(r.stdout,/Agente: ATIVO/);
@@ -193,6 +196,9 @@ test("signed clean install, native PTY menu, pipe/no-color/noninteractive and ex
   r=f.run(["--update"],{CD_TEST_RACE:"1"});assert.equal(r.status,1);assert.match(r.stderr,/Outro processo|Outro agente/);assert.doesNotMatch(f.actions(),/systemctl --user stop/);assert.deepEqual(readFileSync(f.state),saved);f.clear();
   r=f.run(["--update"]);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/systemctl --user stop/);assert.doesNotMatch(f.actions(),/cli --enroll/);assert.deepEqual(readFileSync(f.state),saved);
   assert.ok(existsSync(join(f.base,"1.2.3"))&&existsSync(join(f.base,"1.2.4")));
+  const updatedUnit=readFileSync(f.unit,"utf8");
+  assert.equal((updatedUnit.match(/^NoNewPrivileges=true$/gm)||[]).length,1);
+  assert.doesNotMatch(updatedUnit,/^(?:User|Group)=/m);
 });
 
 test("active candidate without stable unit and legacy session stop before download", {skip:!canRun},t=>{
@@ -269,8 +275,28 @@ test("root clean explicitly confirmed mode reuses signed install under root iden
   assert.doesNotMatch(f.actions(),/runuser|systemctl --user/);
   const unit=readFileSync(join(units,"centraldark-device-agent.service"),"utf8");
   assert.match(unit,/^User=root$/m);assert.match(unit,/^Group=root$/m);
+  assert.equal((unit.match(/^NoNewPrivileges=true$/gm)||[]).length,1);
   assert.ok(existsSync(join(lib,"centraldark","desktop-commander-device.json")));
   assert.ok(!existsSync(f.state));
+});
+
+test("explicit system unit for current nonroot retains UID, session and NoNewPrivileges", {skip:!canRun}, t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  const units=join(f.root,"system-user-units");mkdirSync(units);
+  const unitPath=join(units,"centraldark-device-agent.service");
+  const rendered=readFileSync(f.script,"utf8")
+    .replace("resolve_owned_path /etc/systemd/system centraldark-device-agent.service","resolve_owned_path "+quote(units)+" centraldark-device-agent.service");
+  // The first occurrence is root mode; relocate the second system-user path too.
+  writeFileSync(f.script,rendered.replace("resolve_owned_path /etc/systemd/system centraldark-device-agent.service","resolve_owned_path "+quote(units)+" centraldark-device-agent.service"));
+  writeFileSync(join(f.root,"bin","sudo"),'#!/usr/bin/env bash\nset -eu\ncase "$1" in -v) exit 0;; systemctl|install) exec "$@";; *) exit 93;; esac\n',{mode:0o755});
+  const r=f.pty(["--user-systemd","--install"],"\n");assert.equal(r.status,0,r.stdout+r.stderr);
+  const unit=readFileSync(unitPath,"utf8");
+  assert.equal((unit.match(/^NoNewPrivileges=true$/gm)||[]).length,1);
+  assert.match(unit,/^User=fixture$/m);assert.match(unit,/^Group=fixture$/m);
+  assert.match(unit,/^ProtectSystem=full$/m);assert.match(unit,/^ProtectHome=read-only$/m);
+  assert.ok(existsSync(f.state));assert.ok(!existsSync(f.unit));
+  assert.doesNotMatch(f.actions(),/systemctl --user|runuser/);
+  assert.match(f.actions(),/systemctl enable --now centraldark-device-agent.service/);
 });
 
 const pythonPath=runCommand("sh",["-c","command -v python3"]).stdout?.trim();

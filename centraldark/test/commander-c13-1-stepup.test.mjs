@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
+import {readFileSync} from 'node:fs';
 import {PublicCommanderMcpTransport} from '../../dist/mcp-public-transport.js';
 const p={ownerId:'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',sessionId:'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb',deviceId:'cccccccc-cccc-4ccc-cccc-cccccccccccc',grantId:'dddddddd-dddd-4ddd-dddd-dddddddddddd',clientId:'https://chatgpt.com/oauth/client.json',resource:'https://mcp.centralldark.com/api/mcp',scopes:['mcp.read'],expiresAt:Date.now()+300000};
 let ready=true,enqueues=0,exactCalls=0,active=true;
-const transport=new PublicCommanderMcpTransport({authenticate:async t=>t==='legacy'&&active?p:null,queue:{deviceDeadline:async()=>Date.now()+60000,enqueueOnce:async()=>{enqueues++;return p.grantId},result:async()=>({call_id:p.grantId,status:'completed',result:{content:[{type:'text',text:'PID: 123, Command: example.exe, CPU: n/a, Memory: 1 K'}]}})},exactTools:{list:async()=>[],call:async()=>{exactCalls++;throw Error('must never execute under legacy')}},stepUpAvailable:async()=>ready,allowedHosts:['127.0.0.1:34242']});
+const offered=JSON.parse(readFileSync(new URL('../../dist/commander-tool-manifest.json',import.meta.url),'utf8')).tools.filter(t=>t.policy.remotePotential).map(t=>({tool:t.name}));
+const transport=new PublicCommanderMcpTransport({authenticate:async t=>t==='legacy'&&active?p:null,queue:{deviceDeadline:async()=>Date.now()+60000,enqueueOnce:async()=>{enqueues++;return p.grantId},result:async()=>({call_id:p.grantId,status:'completed',result:{content:[{type:'text',text:'PID: 123, Command: example.exe, CPU: n/a, Memory: 1 K'}]}})},exactTools:{list:async()=>[],call:async()=>{exactCalls++;throw Error('must never execute under legacy')}},stepUpPolicies:async()=>ready?offered:null,allowedHosts:['127.0.0.1:34242']});
 const server=createServer((req,res)=>void transport.handle(req,res));await new Promise(r=>server.listen(34242,'127.0.0.1',r));
 const request=(body,sess)=>fetch('http://127.0.0.1:34242/api/mcp',{method:'POST',headers:{Accept:'application/json, text/event-stream','Content-Type':'application/json',Authorization:'Bearer legacy',...(sess?{'Mcp-Session-Id':sess}:{})},body:JSON.stringify(body)});
 const rpc=(id,method,params)=>({jsonrpc:'2.0',id,method,...(params?{params}:{})});

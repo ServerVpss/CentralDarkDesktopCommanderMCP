@@ -2,8 +2,9 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypt
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {createToolsetConsentAdapter} from './commander-toolset-consent-adapter.js';
+import type {LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 import {commanderOAuthDocument,commanderOAuthConsentBody,commanderOAuthRecoveryBody,commanderOAuthWaitingBody} from './commander-oauth-consent-html.js';
-type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
+type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile};
 export type ExactToolsetOptions={resolvePolicySet:(context:{ownerId:string;sessionId:string;deviceId:string;upstreamClientId:string})=>Promise<ToolPolicy[]|null>};
 
 
@@ -227,7 +228,10 @@ export class CommanderResourceOAuth {
    }
    this.consents.delete(ticket);
    const device=c.devices.find(x=>x.id===p.get('device'));
-   const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision'].includes(k));
+   const selectable=!!device&&c.flow.scope==='mcp.tools'&&!!device.policySet?.length&&device.policySet.every(t=>t.linuxProfile==='linux-native-v2');
+   const selectionKey=(name:string)=>'tool:'+device!.id+':'+name;
+   const selectedKeys=selectable?new Set(device!.policySet!.map(t=>selectionKey(t.tool))):new Set<string>();
+   const exactFields=Array.from(p.keys()).every(k=>['ticket','csrf','device','decision'].includes(k)||(selectedKeys.has(k)&&p.get(k)==='1'));
    if(!exactFields||p.get('decision')!=='allow'||!device||!device.allowedTools.includes('list_processes')){
     this.returnClient(res,c.flow,{error:'access_denied'},true);return true;
    }
@@ -237,7 +241,9 @@ export class CommanderResourceOAuth {
     const current=await this.policySet(c.user,c.session,device.id);
     if(!current||JSON.stringify(current)!==JSON.stringify(device.policySet)){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     const context={ownerId:c.user,sessionId:c.session,upstreamClientId:this.options.upstreamClientId,deviceId:device.id,bindingMode:device.bindingMode,clientId:CLIENT,resource:this.resource,scope:c.flow.scope,redirect:REDIRECT};
-    const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>current.find(t=>t.tool===name)??null).prepare(context,{duration:'persistent',tools:current.map(t=>t.tool)},grantId,digest(code),c.flow.challenge);
+    const tools=current.filter(t=>!selectable||p.get(selectionKey(t.tool))==='1').map(t=>t.tool);
+    if(!tools.length){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
+    const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>current.find(t=>t.tool===name)??null).prepare(context,{duration:'persistent',tools},grantId,digest(code),c.flow.challenge);
     if(!pending||pending.decision==='denied'){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     this.waiting.set(ticket,{flow:c.flow,context,pending,code,cookie:c.cookie,expires:c.expires});
     html(res,200,commanderOAuthWaitingBody(ticket));return true;

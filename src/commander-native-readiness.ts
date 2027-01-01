@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {crc32,inflateSync} from 'node:zlib';
 import {projectProcesses} from './mcp-public-transport.js';
+import {linuxNativeProfileSchema,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 
 const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -42,9 +43,10 @@ function validNativePng(raw:Buffer,width:number,height:number):boolean{
 type Context={ownerId:string;deviceId:string;sessionId:string};
 type Principal=Context&{grantId:string;clientId:string;resource:string;scopes:string[];expiresAt:number};
 type Row={name:string;policyDigest:string;schemaDigest:string;guard:string;effect:string};
-type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>};
+type Policy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile};
 type Snapshot={policies:Map<string,Policy>;proofs:unknown[]};
 const linuxTools = new Set(['read_file','list_processes','start_process']);
+const linuxV2Tools = new Set(['read_file','write_file','edit_block','list_processes','start_process']);
 
 export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin?:string):Snapshot|null {
  if(!releasePin||!HEX.test(releasePin)||!UUID.test(sessionId)||!object(caps)||
@@ -54,17 +56,21 @@ export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin
  if(!object(native)||native.protocol!=='centraldark-native-tools-v1'||native.channel_verified!==true||
     native.motor_manifest_sha256!==releasePin||native.native_session_id!==sessionId||
     typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||
-    !Array.isArray(native.policies)||native.policies.length!==linuxTools.size||
-    !Array.isArray(native.proofs)||native.proofs.length>24) return null;
+    !Array.isArray(native.policies)||!Array.isArray(native.proofs)) return null;
+ const profile:LinuxNativeProfile=native.policy_profile===undefined?'linux-native-v1':'linux-native-v2';
+ if(native.policy_profile!==undefined&&native.policy_profile!=='linux-native-v2')return null;
+ const allowed=profile==='linux-native-v1'?linuxTools:linuxV2Tools;
+ if(profile==='linux-native-v1'?native.policies.length!==allowed.size||native.proofs.length>24:
+  native.policies.length<1||native.policies.length>allowed.size||native.proofs.length>40)return null;
  const policies=new Map<string,Policy>();
  for(const p of native.policies){
-  if(!object(p)||typeof p.tool!=='string'||!linuxTools.has(p.tool)||policies.has(p.tool)||
+  if(!object(p)||typeof p.tool!=='string'||!allowed.has(p.tool)||!linuxNativeProfileSchema(p.tool,profile)||policies.has(p.tool)||
     !Array.isArray(p.authorized_roots)||p.authorized_roots.length!==0||!object(p.constraints)||
     Object.keys(p.constraints).length!==2||p.constraints.access_boundary!=='native_local_machine'||
     typeof p.constraints.native_policy_digest!=='string'||!HEX.test(p.constraints.native_policy_digest)) return null;
   const def=defs.get(p.tool);
   if(!def||p.schema_digest!==def.schemaDigest||p.guard!==def.guard)return null;
-  policies.set(p.tool,{tool:p.tool,authorized_roots:[],
+  policies.set(p.tool,{tool:p.tool,authorized_roots:[],linuxProfile:profile,
     constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest}});
  }
  return {policies,proofs:native.proofs};
@@ -111,7 +117,8 @@ export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,re
   const snap=await snapshot(p);if(!snap||!snap.policies.has(row.name)||!HEX.test(row.policyDigest))return null;
   const def=defs.get(row.name);if(!def||def.schemaDigest!==row.schemaDigest||def.guard!==row.guard||def.effect!==row.effect)return null;
   const matches=snap.proofs.filter(x=>object(x)&&x.grant_id===p.grantId&&x.tool===row.name&&x.policy_digest===row.policyDigest&&x.schema_digest===row.schemaDigest&&x.guard===row.guard&&x.native_policy_digest===snap.policies.get(row.name)!.constraints.native_policy_digest);
-  return matches.length===1?{policyDigest:row.policyDigest,schemaDigest:row.schemaDigest,guard:row.guard}:null;
+  const linuxProfile=snap.policies.get(row.name)?.linuxProfile;
+  return matches.length===1?{policyDigest:row.policyDigest,schemaDigest:row.schemaDigest,guard:row.guard,...(linuxProfile?{linuxProfile}:{})}:null;
  }
  return {exactToolsets:{async resolvePolicySet(c:Context){const s=await snapshot(c);return s?[...s.policies.values()]:null;}},exactReadiness:{nativeProof,async projectResult(p:Principal,row:Row,value:unknown){
   if(!await nativeProof(p,row)||!object(value)||value.isError===true)return null;

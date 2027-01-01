@@ -63,6 +63,7 @@ type BackendOptions = {
     clientId?: string;
     exactToolsets?: ExactToolsetOptions;
     exactReadiness?: Parameters<typeof createSupabaseExactToolAdapter>[1];
+    nativeReceiptV2Enabled?:boolean;
     nativeMotorManifestSha256?:string;
     headlessMotorManifestSha256?:string;
     headlessPairingEnabled?:boolean;
@@ -140,6 +141,7 @@ export class RemoteHttpBackend {
     private readonly resourceOAuth: CommanderResourceOAuth;
     private readonly publicMcp: PublicCommanderMcpTransport | null;
     private readonly exactNativeEnabled:boolean;
+    private readonly nativeReceiptV2Enabled:boolean;
     private readonly headlessPairingEnabled:boolean;
     private readonly headlessReleasePin?:string;
 
@@ -165,13 +167,14 @@ export class RemoteHttpBackend {
         const exactReadiness=explicit?options.exactReadiness:pinnedNative?.exactReadiness;
         const exactEnabled=!!this.admin&&!!exactReadiness&&!!exactToolsets;
         this.exactNativeEnabled=exactEnabled;
+        this.nativeReceiptV2Enabled=options.nativeReceiptV2Enabled??process.env.CENTRALDARK_NATIVE_RECEIPT_V2_ENABLED==='true';
         this.resourceOAuth = new CommanderResourceOAuth({ admin: this.admin, publicOrigin: this.publicOrigin, exactToolsets:exactEnabled?exactToolsets:undefined,
             supabaseUrl: this.supabaseUrl, publishableKey: this.publishableKey, upstreamClientId: this.clientId, fetchImpl: this.fetchImpl, now: this.now });
         this.publicMcp = this.admin && this.publishableKey ? new PublicCommanderMcpTransport({
             authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin,!!this.headlessReleasePin),
             resource: this.resourceOAuth.resource,
             exactTools: exactEnabled ? new CommanderExactPublicTools({authenticate:token=>this.resourceOAuth.authenticate(token),...createSupabaseExactToolAdapter(this.admin,exactReadiness)}) : undefined,
-            stepUpAvailable: exactEnabled&&exactToolsets ? async p=>{const set=await exactToolsets.resolvePolicySet({ownerId:p.ownerId,sessionId:p.sessionId,deviceId:p.deviceId,upstreamClientId:this.clientId});return Array.isArray(set)&&set.length>0;} : undefined,
+            stepUpPolicies: exactEnabled&&exactToolsets ? async p=>{const set=await exactToolsets.resolvePolicySet({ownerId:p.ownerId,sessionId:p.sessionId,deviceId:p.deviceId,upstreamClientId:this.clientId});return set?.map(t=>({tool:t.tool,...(t.linuxProfile?{linuxProfile:t.linuxProfile}:{})}))??null;} : undefined,
         }) : null;
     }
 
@@ -408,7 +411,7 @@ export class RemoteHttpBackend {
             const result=await this.admin.rpc('mcp_commander_account_catalog',{p_user:owner.sub,p_session:owner.session_id})
                 .abortSignal(AbortSignal.timeout(4000));
             if (result.error) return json(res,result.error.code==='42501'?401:503,{ok:false,error:result.error.code==='42501'?'unauthorized':'account_catalog_unavailable'});
-            const projected=projectAccountCatalog(result.data,owner);
+            const projected=projectAccountCatalog(result.data,owner,this.nativeReceiptV2Enabled);
             return projected?json(res,200,projected):json(res,503,{ok:false,error:'account_catalog_unavailable'});
         } catch { return json(res,503,{ok:false,error:'account_catalog_unavailable'}); }
     }
@@ -425,7 +428,7 @@ export class RemoteHttpBackend {
     private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         this.prune();
         const url = new URL(req.url || '/', this.publicOrigin);
-        if (await handleNativeToolRoutes(req,res,url,this.admin,this.exactNativeEnabled)) return;
+        if (await handleNativeToolRoutes(req,res,url,this.admin,this.exactNativeEnabled,this.nativeReceiptV2Enabled)) return;
         if (await this.resourceOAuth.handle(req, res, url)) return;
         if (url.pathname === '/api/mcp') {
             if (!this.publicMcp) return json(res, 503, { error: 'temporarily_unavailable' });

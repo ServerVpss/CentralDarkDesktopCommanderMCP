@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {validateRemoteToolArgs} from './commander-remote-tool-policy-preflight.mjs';
+import {nativeOutcomeTerminal,type NativeDispatchOutcome} from './commander-native-receipt.js';
+import {validateRemoteToolArgs,linuxNativeProfileSchema,validateLinuxNativeToolArgs,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type Principal={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
-type Grant=Principal&{tool:string;scope:string;active:true;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string};
-type Reservation={reservation_id:string;args_digest?:string;decision?:string;call_id?:string|null;status?:string;result?:unknown};
+type Grant=Principal&{tool:string;scope:string;active:true;policyDigest?:string;schemaDigest?:string;effect?:string;guard?:string;linuxProfile?:LinuxNativeProfile};
+type Reservation={reservation_id:string;args_digest?:string;decision?:string;call_id?:string|null;status?:string;result?:unknown;native_outcome?:NativeDispatchOutcome};
 type Definition={name:string;title:string;description?:string;publicOutputSchema?:Record<string,unknown>;inputSchema:Record<string,unknown>;annotations:Record<string,unknown>;policy:{remotePotential:boolean;effect:string}};
 type Options={
  authenticate:(token:string)=>Promise<Principal|null>;
@@ -34,8 +35,10 @@ export function publicInputSchema(schema:Record<string,unknown>):Record<string,u
  };
  return project(schema) as Record<string,unknown>;
 }
-export function publicExactDescriptor(d:Definition){
- return {name:d.name,title:d.title,description:d.description??d.title,inputSchema:publicInputSchema(d.inputSchema),annotations:d.annotations,...(d.publicOutputSchema?{outputSchema:d.publicOutputSchema}:{})};
+export function publicExactDescriptor(d:Definition,linuxProfile?:LinuxNativeProfile){
+ const schema=linuxProfile?linuxNativeProfileSchema(d.name,linuxProfile):d.inputSchema;
+ if(!schema)throw Error('unsupported_native_profile_tool');
+ return {name:d.name,title:d.title,description:d.description??d.title,inputSchema:publicInputSchema(schema),annotations:d.annotations,...(d.publicOutputSchema?{outputSchema:d.publicOutputSchema}:{})};
 }
 
 const defs=new Map<string,Definition>(manifest.tools.filter((x:Definition)=>x.policy.remotePotential).map((x:Definition)=>[x.name,x]));
@@ -166,10 +169,12 @@ export class CommanderExactPublicTools {
    const output=[...metadata];
    try {
     for(const d of defs.values()){
-     const allowed=d.name==='list_processes'&&p.scopes[0]==='mcp.read'
-       ?!!this.o.legacyCall&&!!this.o.legacyAvailable&&await bounded(this.o.legacyAvailable(p))
-       :!!await this.exact(token,p,d.name);
-     if(allowed)output.push(publicExactDescriptor(d));
+     if(d.name==='list_processes'&&p.scopes[0]==='mcp.read'){
+      if(this.o.legacyCall&&this.o.legacyAvailable&&await bounded(this.o.legacyAvailable(p)))output.push(publicExactDescriptor(d));
+     }else{
+      const grant=await this.exact(token,p,d.name);
+      if(grant)output.push(publicExactDescriptor(d,grant.linuxProfile));
+     }
     }
    } catch { return metadata; }
    return output;
@@ -226,6 +231,7 @@ export class CommanderExactPublicTools {
     return bounded(this.o.legacyCall(token,p,key),20000);
    }
    const g=await this.exact(token,p,tool);if(!g||!this.o.reserve||!this.o.inflightResult||!this.o.projectResult)return err('Permissão exata ausente.');
+   if(g.linuxProfile&&!validateLinuxNativeToolArgs(tool,args,g.linuxProfile))return err('Argumentos fora das capacidades autorizadas do dispositivo.');
    const effect=d.policy.effect!=='read';
    if(effect&&!this.o.cancelInflight)return err('Cancelamento seguro indisponível.');
    if(cancelled())return err('Solicitação cancelada.');
@@ -256,7 +262,22 @@ export class CommanderExactPublicTools {
     const receipt=await bounded(this.o.inflightResult(g,r.reservation_id,r.args_digest,deadline),Math.min(4000,Math.max(1,waitUntil-Date.now())));
     if(cancelled())return err('Solicitação cancelada.');
     if(!receipt||receipt.reservation_id!==r.reservation_id)return {isError:true,content:[{type:'text',text:JSON.stringify({reservation_id:r.reservation_id,status:'receipt_unavailable',message:'Recibo indisponível. Confira esta reserva antes de repetir a execução.'})}]};
-    if(['denied','cancelled'].includes(receipt.decision??'')||['failed','cancelled','timeout'].includes(receipt.status??''))return err('Operação não aprovada ou concluída.');
+    if(['denied','cancelled'].includes(receipt.decision??'')||['failed','cancelled','timeout','timed_out'].includes(receipt.status??'')){
+     const status=receipt.decision==='denied'?'denied':receipt.decision==='cancelled'?'cancelled':receipt.status!;
+     const outcome=status==='failed'&&nativeOutcomeTerminal(receipt.native_outcome)==='failed'?receipt.native_outcome!:
+      status==='denied'?'authorization_rejected':status==='cancelled'?'cancelled':status==='timeout'||status==='timed_out'?'transport_uncertain':'unclassified_failure';
+     const message=outcome==='local_policy_rejected'?'A política local do agente bloqueou esta operação.':
+      outcome==='os_permission_denied'?'O sistema operacional negou a operação para o usuário do agente.':
+      outcome==='authorization_rejected'?'Operação não autorizada.':
+      outcome==='input_rejected'?'Entrada rejeitada pelo agente.':
+      outcome==='target_unavailable'?'Destino indisponível.':
+      outcome==='platform_unsupported'?'Operação não suportada nesta plataforma.':
+      outcome==='device_unavailable'?'Dispositivo indisponível.':
+      outcome==='transport_uncertain'?'Confirmação indisponível. Confira esta reserva antes de repetir a operação.':
+      outcome==='tool_internal_failure'?'Falha interna registrada pelo agente.':
+      outcome==='cancelled'?'Operação cancelada.':'Operação não concluída; causa não confirmada.';
+     return {isError:true,content:[{type:'text',text:JSON.stringify({reservation_id:r.reservation_id,status,code:outcome,message})}]};
+    }
     if(receipt.status==='completed'){
      if(receipt.call_id!==r.reservation_id)return err('Recibo inválido.');
      const projected=await bounded(this.o.projectResult(g,receipt.result),Math.min(4000,Math.max(1,waitUntil-Date.now())));

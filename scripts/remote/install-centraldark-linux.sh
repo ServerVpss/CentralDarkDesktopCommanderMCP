@@ -750,6 +750,7 @@ After=network-online.target
 
 [Service]
 Type=simple
+NoNewPrivileges=true
 Environment="CENTRALDARK_DEVICE_SESSION_FILE=$STATE"
 ExecStart="$NODE" "$DEST/centraldark/cli.mjs" remote --resume
 Restart=on-failure
@@ -760,9 +761,9 @@ RestartPreventExitStatus=78
 WantedBy=$WANTED_TARGET
 EOF
 if [[ "$SERVICE_SCOPE" != user ]]; then
-  # Insert explicit account and hardening only for system units. A user manager
-  # already runs under the target UID and can reject User=/Group= directives.
-  sed -i "/^Type=simple$/a User=$RUN_USER\nGroup=$RUN_GROUP\nNoNewPrivileges=true\nProtectSystem=full\nProtectHome=read-only\nReadWritePaths=\"$STATE_DIR\"" "$UNIT_TMP"
+  # NoNewPrivileges applies to both managers. Insert explicit account and
+  # filesystem hardening only for system units; the user manager retains its UID.
+  sed -i "/^Type=simple$/a User=$RUN_USER\nGroup=$RUN_GROUP\nProtectSystem=full\nProtectHome=read-only\nReadWritePaths=\"$STATE_DIR\"" "$UNIT_TMP"
 else
   sed -i '/^Wants=network-online.target$/d; /^After=network-online.target$/d' "$UNIT_TMP"
 fi

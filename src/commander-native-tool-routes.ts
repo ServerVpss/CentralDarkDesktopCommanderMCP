@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {nativeDispatchReceipt} from './commander-native-receipt.js';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const HEX=/^[a-f0-9]{64}$/;
@@ -12,13 +13,6 @@ function exactKeys(b:Body,keys:string[]){return Object.keys(b).length===keys.len
 function hex(v:unknown):v is string{return typeof v==='string'&&HEX.test(v);}
 function id(v:unknown):v is string{return typeof v==='string'&&UUID.test(v);}
 function bool(v:unknown):v is boolean{return typeof v==='boolean';}
-function nativeDispatchReceipt(v:unknown,status:unknown):v is Body{
- if(!v||typeof v!=='object'||Array.isArray(v))return false;
- const r=v as Body,ms=r.native_dispatch_elapsed_ms;
- return exactKeys(r,['version','native_dispatch_elapsed_ms','terminal'])
-  &&r.version==='native_dispatch_v1'&&r.terminal===status
-  &&typeof ms==='number'&&Number.isSafeInteger(ms)&&ms>=0&&ms<=45000;
-}
 async function body(req:IncomingMessage,max:number):Promise<Body>{
  if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']??'')))throw Error('invalid_body');
  if(Number(req.headers['content-length']??0)>max)throw Error('body_too_large');
@@ -35,7 +29,7 @@ async function body(req:IncomingMessage,max:number):Promise<Body>{
 /** Native-only ingress. The SQL owner verifies the same opaque device identity,
  * immutable consent/reservation, session, deadlines, decision and one-use claim.
  * This route never accepts a caller-selected RPC, owner, token digest or result error. */
-export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerResponse,url:URL,admin:Pick<SupabaseClient,'rpc'>|null,enabled:boolean):Promise<boolean>{
+export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerResponse,url:URL,admin:Pick<SupabaseClient,'rpc'>|null,enabled:boolean,receiptV2Enabled=false):Promise<boolean>{
  const toolset=/^\/device\/toolsets\/([^/]+)\/(preflight|confirm)$/.exec(url.pathname);
  const call=/^\/device\/calls\/([^/]+)\/(preflight|decide|claim|finish)$/.exec(url.pathname);
  const pendingSets=url.pathname==='/device/toolsets/pending';
@@ -61,7 +55,7 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
    const keys=hasReceipt?['claim_id','status','result','native_receipt']:['claim_id','status','result'];
    if(!exactKeys(b,keys)||!id(b.claim_id)||(b.status!=='completed'&&b.status!=='failed')
     ||(b.status==='completed'&&(b.result===null||b.result===undefined||Buffer.byteLength(JSON.stringify(b.result))>524288))
-    ||(b.status==='failed'&&b.result!==null)||(hasReceipt&&!nativeDispatchReceipt(b.native_receipt,b.status)))return fail(400,'invalid_terminal_receipt');
+    ||(b.status==='failed'&&b.result!==null)||(hasReceipt&&!nativeDispatchReceipt(b.native_receipt,b.status,b.result,receiptV2Enabled)))return fail(400,'invalid_terminal_receipt');
    terminal=b;
   }
   const identity=await admin.rpc('mcp_commander_native_device_identity',{p_access_digest:p_native_digest});
@@ -85,6 +79,8 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
   if(result.error)return fail(result.error.code==='42501'?403:result.error.code==='22023'?400:503,'native_exact_request_denied');
   if(action==='finish'&&result.data!==true)return fail(409,'terminal_receipt_conflict');
   if(action!=='claim'&&result.data===null)return fail(409,'native_exact_receipt_missing');
+  // Negotiate only on the authenticated native claim. Existing JSON remains exact.
+  if(action==='claim'&&receiptV2Enabled&&result.data&&id(result.data.claim_id)&&result.data.call_id===target)res.setHeader('X-CentralDark-Native-Receipt-Version','native_dispatch_v2');
   response(res,200,{ok:true,data:result.data});return true;
  }catch(e){return fail(e instanceof SyntaxError||e instanceof Error&&['invalid_body','body_too_large'].includes(e.message)?400:503,'native_exact_request_failed');}
 }

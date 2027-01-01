@@ -3,7 +3,9 @@ import { lstatSync, readFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { consumeLinuxPermit, digestPattern, uuidPattern } from "./linux-local-approval.mjs";
+import { consumeLinuxPermit, digestPattern, uuidPattern, writeLinuxReview, clearLinuxReview } from "./linux-local-approval.mjs";
+import { LINUX_NATIVE_V1, LINUX_NATIVE_V2, inheritedLinuxIdentity, snapshotV2, canonicalV2Arguments } from "./linux-native-policy-v2.mjs";
+import { validateLinuxNativeToolArgs } from "../dist/commander-remote-tool-policy-preflight.mjs";
 import { SERVER_ORIGIN } from "./remote-config.mjs";
 
 const runtimeType = "node-linux-headless";
@@ -74,6 +76,8 @@ function toolsetDocument(value) {
     duration:value.duration,policies:value.policies};
 }
 
+const processRow = /^PID: (\d{1,10}), Command: (.+), CPU: (n\/a|\d{1,5}(?:\.\d{1,3})?%?), Memory: (n\/a|\d{1,12}(?:[.,]\d{1,3})*(?:\s?[KMGTP]%?)?|)$/i;
+
 function boundedResult(result, name, localHostname) {
   if (!object(result) || result.isError === true || !Array.isArray(result.content) ||
       result.content.length < 1 || result.content.length > 16) return null;
@@ -99,7 +103,7 @@ function boundedResult(result, name, localHostname) {
   // the agent, using the existing API process projection's text envelope.
   const rows = [];
   for (const line of text.split(/\r?\n/)) {
-    const item = /^PID: (\d{1,10}), Command: (.+), CPU: (n\/a|\d{1,5}(?:\.\d{1,3})?%?), Memory: (n\/a|\d{1,12}(?:[.,]\d{1,3})*(?:\s?[KMGTP]%?)?|)$/i.exec(line);
+    const item = processRow.exec(line);
     if (!item) continue;
     const basename = item[2].trim().split(/\s+/)[0]?.split("/").at(-1) ?? "";
     const executable = /^[A-Za-z0-9_.+-]{1,128}$/.test(basename) ? basename : "[nome omitido]";
@@ -109,29 +113,104 @@ function boundedResult(result, name, localHostname) {
   return rows.length || !text.trim() ? {content:[{type:"text",text:rows.join("\n")}]} : null;
 }
 
+// Existing boundedResult deliberately redacts argv and can return a subset.
+// A v2 verified_result is stricter: every nonblank source row was understood,
+// no truncation or duplicate PID, and the redacted result contains all rows.
+// Read only normal success content; never classify an error from its text.
+function verifiedProcessResult(raw,projected) {
+  if (!object(raw) || (raw.isError !== undefined && raw.isError !== false) ||
+      !Array.isArray(raw.content) || raw.content.length !== 1 ||
+      raw.content[0]?.type !== "text" || typeof raw.content[0].text !== "string" ||
+      !projected || projected.content?.length !== 1) return false;
+  const rows = raw.content[0].text.split(/\r?\n/).filter(line=>line.trim()!=="");
+  if (!rows.length || rows.length > 5000) return false;
+  const pids = new Set();
+  for (const line of rows) {
+    const match = processRow.exec(line);
+    if (!match || !/^[1-9]\d{0,9}$/.test(match[1]) || pids.has(match[1])) return false;
+    pids.add(match[1]);
+  }
+  return projected.content[0].text.split("\n").length === rows.length;
+}
+
+function dispatchReceipt(version,status,measured,outcome) {
+  const ms = Math.round(measured);
+  if (version === "native_dispatch_v2") {
+    return {version,terminal:status,native_dispatch_elapsed_ms:
+      Number.isFinite(measured) && measured >= 0 && ms <= 45000 ? ms : null,outcome};
+  }
+  // Legacy wire stays byte-compatible, including its pre-existing timing bound.
+  return {version:"native_dispatch_v1",terminal:status,
+    native_dispatch_elapsed_ms:Math.max(0,Math.min(30000,ms))};
+}
+
+function boundedV2Result(result,name,localHostname){
+  if(name==="list_processes")return boundedResult(result,name,localHostname);
+  if(!object(result)||(result.isError!==undefined&&result.isError!==false)||
+      !Array.isArray(result.content)||result.content.length<1||result.content.length>16)return null;
+  const content=result.content.map(item=>item?.type==="text"&&typeof item.text==="string"?{type:"text",text:item.text}:null);
+  if(content.includes(null)||Buffer.byteLength(JSON.stringify(content))>512000)return null;
+  // Do not simulate a file result or infer process completion. Existing
+  // native handlers own operation output; only bounded text is projected.
+  return {content};
+}
+
 const defaultManifest = () => readFileSync(new URL("../dist/commander-tool-manifest.json",import.meta.url));
 
 export function createLinuxExactExecutor({
   fetchImpl, getSession, saveSession, getEngine, closeEngine, sessionFile, event = () => {},
   now = Date.now, elapsed = () => performance.now(), manifestBytes = defaultManifest(),
   fileGuard = trustedHostnameFile, permit = (kind,binding,limits) => consumeLinuxPermit(sessionFile,kind,binding,limits),
-  localHostname = hostname,
+  localHostname = hostname, profile = LINUX_NATIVE_V2, identity = inheritedLinuxIdentity,
+  review = (binding,record,clock) => writeLinuxReview(sessionFile,binding,record,clock),
+  clearReview = binding => clearLinuxReview(sessionFile,binding),
 }) {
+  if (![LINUX_NATIVE_V1,LINUX_NATIVE_V2].includes(profile)) throw Error("LINUX_NATIVE_PROFILE_INVALID");
+  const v2=profile===LINUX_NATIVE_V2;
   const pin = sha256(manifestBytes);
   const definitions = JSON.parse(manifestBytes).tools;
   if (!Array.isArray(definitions)) throw new Error("LINUX_MOTOR_MANIFEST_INVALID");
-  const policies = new Map(Object.entries(tools).map(([name,rule]) => {
+  const legacyPolicies = new Map(Object.entries(tools).map(([name,rule]) => {
     const match = definitions.filter(item => item?.name === name && item.policy?.remotePotential === true &&
       item.policy.guard === rule.guard && item.policy.effect === rule.effect && object(item.inputSchema));
     if (match.length !== 1) throw new Error("LINUX_MOTOR_MANIFEST_INVALID");
     return [name,{tool:name,schema_digest:sha256(canonical(match[0].inputSchema)),guard:rule.guard,authorized_roots:[],
       constraints:{access_boundary:"native_local_machine",native_policy_digest:sha256(canonical({pin,rule}))}}];
   }));
+  let policies=v2?new Map():legacyPolicies;
+  let nativeSnapshot=null;
   const announced = new Set();
   let incarnation = null;
   let boundSession = null;
   let queueReady = false;
+  let activeWork=false;
 
+  const requiresConfirmation=name=>v2 ? ["write_file","edit_block","start_process"].includes(name) : name==="start_process";
+  async function currentNativePolicy(){
+    if(!v2)return true;
+    try{
+      const snapshot=await snapshotV2(await getEngine(),definitions,pin,identity(),sessionFile);
+      if(!nativeSnapshot||snapshot.digest!==nativeSnapshot.digest||
+         !equals([...snapshot.policies.values()],[...policies.values()]))throw Error("LINUX_NATIVE_POLICY_CHANGED");
+      return true;
+    }catch{
+      incarnation=null;queueReady=false;policies=new Map();nativeSnapshot=null;
+      await closeEngine();
+      event("Política local Linux não confirmada; autorização anterior não foi ampliada.");
+      return false;
+    }
+  }
+  async function validatedArgs(name,args){
+    if(!v2){const legacy=terminalToolArgs(name,args,fileGuard);return legacy?{args:legacy,target:null}:null;}
+    if(!nativeSnapshot||!validateLinuxNativeToolArgs(name,args,profile))return {rejection:"input_rejected"};
+    try{return await canonicalV2Arguments(name,args,nativeSnapshot);}
+    catch(error){
+      const code=error?.code;
+      return {rejection:code==="LINUX_NATIVE_PATH_DENIED"?"local_policy_rejected":
+        code==="EACCES"||code==="EPERM"?"os_permission_denied":
+        ["ENOENT","ENOTDIR","ELOOP"].includes(code)?"target_unavailable":"unclassified_failure"};
+    }
+  }
   function validOwner(value) {
     const session = getSession();
     return !!session && value.owner_id === session.owner_user_id && value.device_id === session.device_id &&
@@ -146,14 +225,17 @@ export function createLinuxExactExecutor({
       new Set(value.policies.map(p => p?.tool)).size === value.policies.length &&
       value.policies.every(p => object(p) && policies.has(p.tool) &&
         equals(policies.get(p.tool),policyRecord(p)) && hex(p.policy_digest) &&
-        p.requires_confirmation === (p.tool === "start_process")) &&
+        p.requires_confirmation === requiresConfirmation(p.tool)) &&
       validDocument(value.canonical_toolset,value.set_digest,toolsetDocument(value));
   }
 
+  function storedGrantRecords(){
+    const records=getSession()?.linux_exact_grants;
+    return Array.isArray(records)&&records.length<=16?records.filter(grant=>object(grant)&&validOwner(grant)&&
+      uuid(grant.grant_id)&&grant.grant_id===grant.consent_id).slice(-maxLocalGrants):[];
+  }
   function localReceipts() {
-    const records = getSession()?.linux_exact_grants;
-    return Array.isArray(records) && records.length <= 16 ? records.filter(grant =>
-      toolsetValid(grant,grant?.consent_id) && uuid(grant.grant_id) && grant.grant_id === grant.consent_id).slice(-maxLocalGrants) : [];
+    return storedGrantRecords().filter(grant=>toolsetValid(grant,grant.consent_id));
   }
 
   function deviceProofs() {
@@ -166,26 +248,34 @@ export function createLinuxExactExecutor({
   function capabilities() {
     return {runtime:runtimeType,remote_execution:"not_verified",notepad_start_optin:false,
       motor_handshake_verified:!!incarnation,tools_list_verified:!!incarnation,queue_consumer_ready:!!incarnation && !!boundSession,
-      ...(incarnation && boundSession ? {granted_tool:"list_processes",exact_native:{
-        protocol,motor_manifest_sha256:pin,channel_verified:true,motor_incarnation:incarnation,
+      ...(incarnation && boundSession ? {...(policies.has("list_processes")?{granted_tool:"list_processes"}:{}),exact_native:{
+        protocol,...(v2?{policy_profile:profile}:{}),motor_manifest_sha256:pin,channel_verified:true,motor_incarnation:incarnation,
         native_session_id:boundSession,policies:[...policies.values()],proofs:deviceProofs(),
       }} : {})};
   }
 
   async function probe() {
-    if (incarnation) return;
+    if(activeWork)return;
+    activeWork=true;
     try {
+      if(incarnation){if(v2)await currentNativePolicy();return;}
       const engine = await getEngine();
-      const listed = await engine.listTools();
-      if (!Array.isArray(listed?.tools) || [...policies.keys()].some(name => !listed.tools.some(entry => entry?.name === name)))
-        throw new Error("LINUX_MOTOR_TOOLS_MISSING");
+      if(v2){
+        nativeSnapshot=await snapshotV2(engine,definitions,pin,identity(),sessionFile);
+        policies=nativeSnapshot.policies;
+      }else{
+        const listed = await engine.listTools();
+        if (!Array.isArray(listed?.tools) || [...policies.keys()].some(name => !listed.tools.some(entry => entry?.name === name)))
+          throw new Error("LINUX_MOTOR_TOOLS_MISSING");
+      }
       incarnation = randomUUID();
     } catch {
       incarnation = null;
       queueReady = false;
       await closeEngine();
+      if(v2){policies=new Map();nativeSnapshot=null;}
       event("Executor Linux sem confirmação do catálogo local.");
-    }
+    }finally{activeWork=false;}
   }
 
   function heartbeat(result) {
@@ -200,7 +290,7 @@ export function createLinuxExactExecutor({
     queueReady = result.queue_ready === true && !!incarnation;
   }
 
-  async function request(path, body, signal) {
+  async function request(path, body, signal, claimReceiptVersion = false) {
     const session = getSession();
     if (signal?.aborted || !session?.token) return null;
     const timeout = AbortSignal.timeout(5000);
@@ -213,7 +303,11 @@ export function createLinuxExactExecutor({
     });
     if (!response.ok) return null;
     const reply = await response.json();
-    return reply?.ok === true ? reply.data : null;
+    if (reply?.ok !== true) return null;
+    // Only a successful authenticated claim response can advertise v2.
+    return claimReceiptVersion ? {data:reply.data,receiptVersion:
+      response.headers.get("X-CentralDark-Native-Receipt-Version")==="native_dispatch_v2"?
+        "native_dispatch_v2":"native_dispatch_v1"} : reply.data;
   }
 
   function localApproval(kind,binding,deadline,details) {
@@ -241,6 +335,7 @@ export function createLinuxExactExecutor({
       if (!uuid(id)) continue;
       const path = "/device/toolsets/" + id;
       const proposal = await request(path+"/preflight",undefined,signal);
+      if(v2&&!await currentNativePolicy())return;
       if (!toolsetValid(proposal,id) || !fresh(proposal.consent_expires_at,now()) ||
           !["approved","pending"].includes(proposal.decision)) {
         if (intent && Number.isFinite(Date.parse(intent.expires_at)) && Date.parse(intent.expires_at) <= now())
@@ -259,7 +354,7 @@ export function createLinuxExactExecutor({
       if (result?.decision !== "approved" || result.consent_id !== id || result.grant_id !== id) continue;
       const receipt = {...toolsetDocument(proposal),native_session_id:boundSession,
         canonical_toolset:proposal.canonical_toolset,set_digest:proposal.set_digest,grant_id:result.grant_id};
-      saveSession({linux_exact_intent:null,linux_exact_grants:[...localReceipts().filter(old => old.grant_id !== id),receipt].slice(-maxLocalGrants)});
+      saveSession({linux_exact_intent:null,linux_exact_grants:[...storedGrantRecords().filter(old => old.grant_id !== id),receipt].slice(-maxLocalGrants)});
       event("Conjunto Linux autorizado: " + id + ".");
       return;
     }
@@ -286,19 +381,33 @@ export function createLinuxExactExecutor({
       if (signal?.aborted || !queueReady || !uuid(id) || !policies.has(name)) continue;
       const path = "/device/calls/" + id;
       const proposal = await request(path+"/preflight",undefined,signal);
+      if(v2&&!await currentNativePolicy())return;
       if (!preflightValid(proposal,id,name,"pending")) continue;
       const digests = {args_digest:proposal.args_digest,policy_digest:proposal.policy_digest};
-      if (!terminalToolArgs(name,proposal.args,fileGuard)) {
+      const preflight=await validatedArgs(name,proposal.args);
+      if (!preflight||preflight.rejection) {
         await request(path+"/decide",{...digests,approve:false,guard_ok:false,local_confirmation:false},signal);
         event("Escopo Linux recusado para " + name + ", reserva " + id + ".");
         continue;
       }
       const effect = proposal.requires_confirmation;
-      if (effect && !localApproval("hostname",{id,digest:proposal.args_digest,policyDigest:proposal.policy_digest},
-        proposal.deadline,"uma execução de /usr/bin/hostname")) continue;
+      const binding={id,digest:proposal.args_digest,policyDigest:proposal.policy_digest};
+      if(effect){
+        if(v2){
+          // Keep exact request preview local, never write raw args to events.
+          if(!review(binding,{tool:name,canonicalArgs:proposal.canonical_args,target:preflight.target,
+             expiresAt:Date.parse(proposal.deadline)},now())){
+            event("Revisão local Linux não confirmada para "+name+".");
+            continue;
+          }
+          if(!localApproval("operation",binding,proposal.deadline,"a operação exata "+name))continue;
+          clearReview(binding);
+        }else if(!localApproval("hostname",binding,proposal.deadline,"uma execução de /usr/bin/hostname"))continue;
+      }
       const decision = await request(path+"/decide",{...digests,approve:true,guard_ok:true,local_confirmation:effect},signal);
       if (decision?.reservation_id !== id || decision.decision !== "approved" || decision.call_id !== id) continue;
-      const claim = await request(path+"/claim",digests,signal);
+      const claimEnvelope = await request(path+"/claim",digests,signal,true);
+      const claim = claimEnvelope?.data;
       if (!preflightValid(claim,id,name,"approved") || !uuid(claim.claim_id) || claim.call_id !== id ||
           claim.tool_name !== name || !equals(claim.tool_args,proposal.args) || !equals(claim.args,proposal.args) ||
           claim.canonical_args !== proposal.canonical_args || claim.canonical_policy !== proposal.canonical_policy ||
@@ -306,19 +415,33 @@ export function createLinuxExactExecutor({
           claim.grant_id !== proposal.grant_id || claim.deadline !== proposal.deadline ||
           !fresh(claim.timeout_at,now(),35000) || Date.parse(claim.timeout_at) > Date.parse(claim.deadline)) continue;
       let result = null;
+      let outcome = "unclassified_failure";
       const started = elapsed();
       try {
-        const args = terminalToolArgs(name,claim.tool_args,fileGuard);
-        if (args && queueReady && !signal?.aborted)
-          result = boundedResult(await (await getEngine()).callTool(name,args),name,localHostname);
+        const policyCurrent=!v2||await currentNativePolicy();
+        const checked=policyCurrent?await validatedArgs(name,claim.tool_args):null;
+        if(checked&&!checked.rejection&&(!v2||checked.target===preflight.target)&&queueReady&&!signal?.aborted&&Date.parse(claim.timeout_at)>now()) {
+          const raw = await (await getEngine()).callTool(name,checked.args);
+          result = v2?boundedV2Result(raw,name,localHostname):boundedResult(raw,name,localHostname);
+          if (result) outcome = name === "list_processes" && verifiedProcessResult(raw,result)
+            ? "verified_result" : "unverified_result";
+          else if(v2&&name==="start_process"&&raw?.isError===true&&raw?.structuredContent?.blocked===true)
+            outcome="local_policy_rejected";
+        }else if(v2&&policyCurrent&&checked?.rejection){
+          outcome=checked.rejection;
+        }else if(v2&&policyCurrent&&checked&&checked.target!==preflight.target){
+          outcome="target_unavailable";
+        }else if(v2&&!policyCurrent){
+          outcome="device_unavailable";
+        }
       } catch {
         incarnation = null;
         queueReady = false;
         await closeEngine();
       }
       const status = result ? "completed" : "failed";
-      const receipt = {claim_id:claim.claim_id,status,result,native_receipt:{version:"native_dispatch_v1",
-        terminal:status,native_dispatch_elapsed_ms:Math.max(0,Math.min(30000,Math.round(elapsed()-started)))}};
+      const receipt = {claim_id:claim.claim_id,status,result,
+        native_receipt:dispatchReceipt(claimEnvelope.receiptVersion,status,elapsed()-started,outcome)};
       // A claimed operation gets its bounded receipt even during shutdown.
       const confirmed = await request(path+"/finish",receipt);
       if (confirmed === true) event("Gateway confirmou " + status + " para " + name + ", reserva " + id + ".");
@@ -328,8 +451,11 @@ export function createLinuxExactExecutor({
   }
 
   return {probe,heartbeat,capabilities,suspend(){queueReady=false;},async poll(signal){
-    if (!queueReady || signal?.aborted) return;
-    await processToolset(signal);
-    await processCall(signal);
+    if (!queueReady || signal?.aborted || activeWork) return;
+    activeWork=true;
+    try{
+      await processToolset(signal);
+      if(queueReady)await processCall(signal);
+    }finally{activeWork=false;}
   }};
 }
