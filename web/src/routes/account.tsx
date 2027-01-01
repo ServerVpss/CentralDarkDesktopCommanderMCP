@@ -149,7 +149,7 @@ function Devices({ user }: { user: User }) {
         <div className="min-w-0"><strong className="break-all">{presence!.labelFor(device)}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
         <div className="flex flex-wrap items-center gap-2"><span className={device.status === "online" ? "text-emerald-400" : "cd-account-muted"}>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
         {device.status !== "online" && <AccountButton disabled={busy} onClick={() => setAdding(true)}>Reconectar</AccountButton>}
-        <AccountButton disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover"}</AccountButton></div>
+        <AccountButton disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover vínculo"}</AccountButton></div>
       </div>)}
     </Card>
     <dialog ref={revokeDialog} data-centraldark-pending-action={busy?"true":undefined} className="cd-account-dialog cd-account-card" aria-labelledby="cd-revoke-title" aria-describedby="cd-revoke-description" onCancel={event=>{event.preventDefault();closeRevoke();}} onClose={()=>setPendingRevoke(null)}>
