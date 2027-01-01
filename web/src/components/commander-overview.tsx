@@ -2,7 +2,9 @@ import React from "react";
 import { Activity, ArrowDownUp, CheckCircle2, Database, Eye, FilePenLine, FolderSearch, MessagesSquare, Monitor, MousePointer2, ShieldCheck, Terminal, RefreshCw, LockKeyhole, ChevronRight } from "lucide-react";
 import manifest from "@/lib/commander-tool-manifest.json";
 const catalog = manifest.tools.filter(t=>t.policy.visibility!=="local-windows-opt-in");
-const labels: Record<string,string> = { files:"Arquivos e diretórios", search:"Pesquisas", process:"Terminal e processos", config:"Configurações", usage:"Histórico, diagnóstico e feedback" };
+const remotePotential = catalog.filter(t=>t.policy.remotePotential===true).length;
+const additionalResources = catalog.length - remotePotential;
+const labels: Record<string,string> = { files:"Arquivos e diretórios", search:"Pesquisas", process:"Terminal e processos", config:"Configurações", visual:"Interface e janelas", usage:"Histórico, diagnóstico e feedback" };
 type Device = { device_id: string; device_name: string; binding_mode?: "lease" | "persistent" | "unknown"; status: "online" | "offline" | "unknown" };
 type Gateway = (userId: string, path: string) => Promise<{devices?: unknown}>;
 const layers = ["Auth e Refresh", "Realtime", "Fila persistente", "Contas e dispositivos", "Permissões", "Recibos e auditoria"];
@@ -35,7 +37,7 @@ export function CommanderOverview({userId, accountGateway}: {userId: string; acc
       <div className="cd-commander-metrics">
         <article><small>Dispositivos vinculados</small><strong>{devices?.length ?? "—"}</strong><span>{busy?"Consultando":failed?"Não confirmado":"Nesta conta"}</span></article>
         <article><small>Dispositivos online</small><strong>{numOnline ?? "—"}</strong><span>{busy?"Consultando":failed?"Não confirmado":"Presença registrada"}</span></article>
-        <article><small>Ferramentas do motor</small><strong>{catalog.length}</strong><span>Catálogo local v0.3.3</span></article>
+        <article><small>Itens do catálogo</small><strong>{catalog.length}</strong><span>Catálogo local v{manifest.motor.version}, inclui recursos adicionais</span></article>
       </div>
     </div>
     <section className="cd-commander-map" aria-labelledby="commander-map-title">
@@ -55,13 +57,13 @@ export function CommanderOverview({userId, accountGateway}: {userId: string; acc
       {devices?.length===0&&<p className="cd-account-muted">Nenhum dispositivo vinculado.</p>}
       <a className="cd-commander-manage" href="/conta#dispositivos">Gerenciar dispositivos <ChevronRight size={16}/></a>
     </section>
-    <section className="cd-commander-map"><div className="cd-commander-heading"><div><span className="cd-commander-eyebrow">CATÁLOGO</span><h3>Ferramentas e permissões</h3><p>25 locais no motor · Acesso remoto depende do vínculo e da autorização.</p></div><LockKeyhole size={22}/></div>
+    <section className="cd-commander-map"><div className="cd-commander-heading"><div><span className="cd-commander-eyebrow">CATÁLOGO</span><h3>Ferramentas e permissões</h3><p>{remotePotential} capacidades remotas potenciais · Acesso depende do vínculo e da autorização.</p></div><LockKeyhole size={22}/></div>
       <div className="cd-commander-proof"><CheckCircle2 size={20}/><div><strong>Primeira leitura comprovada</strong><p><code>list_processes</code> retornou o resultado do motor local. A prova histórica não substitui autorização vigente.</p></div></div>
             <div className="cd-commander-catalog">{Object.entries(labels).map(([key,label])=><details key={key} className="cd-commander-catalog-group">
         <summary><strong>{label}</strong><span>{catalog.filter(t=>(t.policy.category===key||(key==="usage"&&t.policy.category==="feedback"))).length}</span></summary>
         {catalog.filter(t=>(t.policy.category===key||(key==="usage"&&t.policy.category==="feedback"))).map(t=><div className="cd-commander-tool" key={t.name}><code>{t.name}</code><span data-verified={t.name==="list_processes"}>{t.name==="list_processes"?"Leitura comprovada":t.policy.approval==="user-consent"?"Consentimento local":"Integração pendente"}</span></div>)}
       </details>)}</div>
-      <p className="cd-account-muted">Catálogo padrão de 25 ferramentas: 24 candidatas ao acesso remoto, feedback com consentimento. Busca privada do Bloco de Notas: recurso adicional, opcional e exclusivamente local. O catálogo não concede permissões.</p>
+      <p className="cd-account-muted">Catálogo apresentado: {catalog.length} itens, sendo {remotePotential} capacidades remotas potenciais e {additionalResources} {additionalResources===1?"recurso adicional":"recursos adicionais"}, incluindo feedback com consentimento. Busca privada do Bloco de Notas: recurso adicional, opcional e exclusivamente local. O catálogo não concede permissões.</p>
     </section>
   </section>;
 }
