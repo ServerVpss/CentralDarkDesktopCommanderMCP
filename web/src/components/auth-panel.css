@@ -16,7 +16,4 @@
 .cd-auth-card .cd-auth-cancel{color:var(--muted-foreground);border-color:transparent;background:transparent}
 .cd-auth-card .cd-auth-cancel:hover{color:var(--foreground);background:var(--surface)}
 .cd-auth-card .cd-auth-device{padding:12px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);overflow-wrap:anywhere}
-@media(prefers-color-scheme:light){
- .cd-auth-shell{color-scheme:light;--background:var(--forge-light);--foreground:var(--primary-foreground);--surface:color-mix(in oklab,var(--forge-light) 72%,var(--destructive-foreground));--surface-2:color-mix(in oklab,var(--forge-light) 83%,var(--gold-soft));--card:var(--surface);--card-foreground:var(--foreground);--muted-foreground:color-mix(in oklab,var(--primary-foreground) 62%,var(--forge-light));--border:color-mix(in oklab,var(--primary-foreground) 22%,transparent);--input:var(--border);--gold:color-mix(in oklab,oklch(.68 .12 84) 57%,var(--primary-foreground));--gold-soft:oklch(.45 .09 84);--secondary:var(--surface-2);--secondary-foreground:var(--foreground);--neon-green:oklch(.46 .14 155);--destructive:oklch(.44 .18 25)}
-}
 @media(prefers-reduced-motion:reduce){.cd-auth-card .animate-spin{animation:none}.cd-auth-card :is(button,a,input){transition:none}}
