@@ -2,6 +2,169 @@
 
 > Owner: ServerVpss/CentralDarkDesktopCommanderMCP. Este é o único checkpoint ativo do produto, na raiz do seu repositório Git: `checkpoint/README.md`. O [checkpoint MCP do Core](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/checkpoint/mcp.md) permanece no lugar e continua responsável pelo MCP interno. Não copiá-lo integralmente nem manter outro checklist ativo do produto.
 
+## PRIORIDADE URGENTE — memória operacional SQL e continuidade do MCP
+
+**Ordem do CHEFE — 31/12/2026, 22h04 Bahia (01/01/2027, 01:04 UTC):** iniciar/retomar preferencialmente por esta frente antes de ampliar capacidades dependentes. Transformar o Supabase PostgreSQL da VPS em memória operacional persistente do Segredo Agente Remoto, completando a biblioteca de ferramentas, contratos JSON, receitas, identidades, chamadas, eventos e último estado comprovado. Preservar C13.5 e todo o trabalho candidato C13.7/C13.8. Esta ordem prioriza a missão existente; não é autorização irrestrita para deploy, desligamento, migração destrutiva, novos grants ou acesso a dados de terceiros.
+
+### Estado comprovado e limites
+
+- Origem oficial configurada no aplicativo: [RemoteAgentLogin.tsx](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/apps/modulos/segredo-agente-remoto/src/components/RemoteAgentLogin.tsx#L13), `https://supabase.centralldark.com`. O Cloud comercial existe, mas a consulta anterior não encontrou os recibos recentes; não usar o Cloud como prova do banco efetivo. Confirmar configuração efetiva do backend e schema vivo da VPS por rota autorizada, sem ler/expor segredos. Acesso Docker na rota consultada foi negado; não contornar.
+- Manifesto da MAIN e seed da migração [20261231113000](../supabase/migrations/20261231113000_commander_exact_tool_authorization.sql) correspondem 24/24 nomes. Conector MCP próprio expunha 24 ferramentas; C13.7 candidato 28; C13.8 candidato 31 remotas de 33 definições. `notepad_search_context` e `give_feedback_to_desktop_commander` continuam exclusivamente locais. Inventário não equivale a grant nem efeito.
+- Na Casa, candidato `cd-c13-5-upstream-reference/source-delta/visual-effects-next`, migração `20261231234000_commander_native_visual_package.sql`: acrescenta sete políticas e eleva limite de toolsets a 31. Backend candidato altera limites correspondentes; arquivos e testes existem, sem publicação comprovada. Migração não encontrada na MAIN na conferência anterior. Revalidar diferenças e escritor; não montar outra bancada.
+- Testes focais na Casa: painel de diagnósticos 2/2 e contrato comercial C13.8 8/8, zero falhas; executados pelo RDC como contraprova isolada. Não equivalem a 31/31 efeitos remotos. O erro real no MCP próprio `start_process` foi "Recibo indisponível." O histórico local indicou sucesso da chamada, sem sessão ativa posterior; não comprovou sua saída nem seu efeito completo.
+- Causa de perda de correlação reproduzida em fixture: [commander-exact-public-tools.ts](../src/commander-exact-public-tools.ts) recebe reserva válida, mas retorna texto genérico quando `inflightResult` falha, descartando o identificador. Correção em memória (sem gravação) preservou reservation_id/status em JSON, uma reserva, uma consulta e uma tentativa de cancelamento, sem execução adicional. Tentativa subsequente de editar o candidato por MCP próprio retornou `confirmation_deadline` com reservation_id; readback do efeito ainda pendente. **Antes de repetir qualquer escrita, conferir o arquivo e reconciliar a chamada original.** Causa específica da indisponibilidade em produção ainda UNKNOWN.
+- [commander-native-readiness.ts](../src/commander-native-readiness.ts#L24) exige dispositivo online, heartbeat fresco (<90 s) e prova do motor; a recuperação de resultados em trânsito depende dessa prontidão. [RPC de recibos em trânsito](../supabase/migrations/20261231113300_commander_exact_reservation_cancel.sql#L100) também limita a consulta à reserva e ao prazo originais. Isso protege execução, mas não substitui histórico autorizado de recibos terminais quando a Casa está offline. Não afrouxar esses guards; separar as duas finalidades.
+
+### Biblioteca, relacionamentos e responsabilidades
+
+Reutilizar o owner de cada estrutura. Nenhum banco, fila, executor, relógio, catálogo normativo ou ledger concorrente. O manifesto/repositório é a fonte versionada dos contratos e receitas; o banco deve refletir o catálogo publicado com identidade e versão verificáveis, e a API pode consultar/servir projeções autorizadas. Auditar schema e logger existentes antes de propor tabela adicional.
+
+```mermaid
+erDiagram
+  COMMANDER_TOOL_POLICY ||--o{ COMMANDER_TOOL_GRANTS : tool_name
+  MCP_DEVICES ||--o{ COMMANDER_TOOL_GRANTS : device_id
+  COMMANDER_MCP_GRANTS ||--o{ COMMANDER_TOOL_GRANTS : oauth_grant_id
+  COMMANDER_MCP_GRANTS o|--o| COMMANDER_TOOLSETS : oauth_grant_id
+  COMMANDER_TOOL_GRANTS ||--o{ COMMANDER_TOOL_RESERVATIONS : tool_grant_id
+  COMMANDER_TOOL_POLICY ||--o{ COMMANDER_TOOL_RESERVATIONS : tool_name
+  MCP_DEVICES ||--o{ MCP_REMOTE_CALLS : device_id
+  COMMANDER_TOOL_RESERVATIONS o|--o| MCP_REMOTE_CALLS : call_id
+  COMMANDER_TOOL_POLICY {
+    text tool_name PK
+    text schema_digest
+    text effect
+    text guard
+    text_array input_keys
+    text_array required_keys
+  }
+  MCP_DEVICES {
+    uuid id PK
+    text status
+    timestamptz last_seen
+    jsonb capabilities
+  }
+  COMMANDER_TOOL_GRANTS {
+    uuid id PK
+    uuid oauth_grant_id FK
+    uuid device_id FK
+    text tool_name FK
+    text policy_digest
+    timestamptz revoked_at
+  }
+  COMMANDER_TOOL_RESERVATIONS {
+    uuid id PK
+    uuid tool_grant_id FK
+    text request_key
+    text args_digest
+    text decision
+    timestamptz deadline
+    uuid call_id FK
+  }
+  MCP_REMOTE_CALLS {
+    uuid id PK
+    uuid device_id FK
+    uuid claim_id
+    text tool_name
+    text status
+    jsonb result
+    timestamptz completed_at
+  }
+```
+
+Quatro tabelas de ferramentas e grants OAuth existentes estão em `centraldark_private`; `mcp_devices` e `mcp_remote_calls` em `public`, com controles de acesso. `tool_name` é identidade lógica estável, não inventar UUID substituto; associar schema_digest, policy_digest e release/manifesto para distinguir versões (hash do schema sozinho pode coincidir entre ferramentas). Preservar request_key, reservation_id, call_id, claim_id, device_id, user/session/client/grant e vínculos existentes. Reusar o identificador da missão e correlacionar trace/event ID apenas onde fizer falta. Não registrar tokens, senhas, comandos, conteúdo de arquivos, capturas ou dados privados nos logs de diagnóstico.
+
+**Catálogo remoto alvo 31/31** (24 base + 7 visuais):
+- Arquivos (9): read_file, read_multiple_files, write_file, write_pdf, create_directory, list_directory, move_file, get_file_info, edit_block.
+- Terminal/processos (7): start_process, read_process_output, interact_with_process, force_terminate, list_sessions, list_processes, kill_process.
+- Busca (4): start_search, get_more_search_results, stop_search, list_searches.
+- Configuração/auditoria (4): get_config, set_config_value, get_usage_stats, get_recent_tool_calls.
+- Visual (7): list_monitors, list_windows, get_window_state, capture_window, set_halo_state, move_agent_cursor, interact_with_window.
+
+**Plano de controle:** avaliar get_tool_result(call_id/reservation_id) e list_remote_tool_calls (nomes reais do RDC de referência; não expostos no MCP próprio observado), reaproveitando RPC/consulta autorizada e distinguindo de get_recent_tool_calls local. Não inflar a contagem de ferramentas executoras; consultas de controle no servidor não precisam executar na Casa. Revisar os demais nomes do RDC original (list_devices, who_am_i, review_device_call, shutdown, search_remote_support, read_remote_support_article, report_remote_support_outcome) por owner/necessidade, sem importar suporte de terceiros nem conceder ações implícitas. Manter as duas ferramentas locais fora do acesso remoto. Expor contratos MCP de entrada/saída, limites, erros, efeito, prova e receita por versão; nomes de eventos não são ferramentas de execução.
+
+### Continuidade, recibos e logger unificado
+
+Agente ↔ API MCP ↔ Supabase VPS ↔ aplicativo Casa (motor nativo + Halo + cursor Ragnarok + CUA). Ao cair a ligação, preservar catálogo, dispositivo, último estado **comprovado** com horário, resultados já persistidos e reservas. Estado atual offline/desconhecido nunca transforma o último verde em presença atual. Consulta do histórico terminal por identidade/escopo autorizados não deve depender de heartbeat novo, mas revogação, isolamento, retenção e minimização continuam obrigatórios. Não reutilizar recibo como permissão de executar. Se efeito ocorreu localmente sem ACK, preservar journal/recibo existente e reconciliar a mesma reserva/claim após reconexão, sem replay de ação. Persistência durável local da saída ainda precisa ser conferida; não prometer recuperação de dados nunca gravados. Distinguir início de processo, saída parcial, processo encerrado, retorno local e ACK da API.
+
+Reaproveitar logger nativo, `remote-bridge-log`, eventos estruturados existentes e histórico SQL autorizado. Se inexistente uma estrutura adequada de eventos/receitas, propor menor extensão no owner, com identidade estável, versão, event_code, horário observado/recebido, sequência, vínculo de chamada/dispositivo/missão, estado e metadados tipados mínimos. Eventos de conexão podem não ter call_id. Não criar segunda fila nem replicar 29 campos em cada linha. O painel e a API devem ler a mesma evidência e traduzir os códigos para PT-BR, com os emojis já definidos:
+
+| Evento real ou semântica a reconciliar | Exibição |
+| --- | --- |
+| EXACT_CALL_RECEIVED | 🔧 Chamada recebida |
+| EXACT_CLAIM_VERIFIED | 🔑 Autorização confirmada |
+| EXACT_EXECUTION_STARTED | ▶️ Execução iniciada |
+| EXACT_EXECUTION_MS | 📥 Resultado local recebido |
+| EXACT_TERMINAL_ACKNOWLEDGED | ✅ Recibo confirmado |
+| EXACT_VISUAL_EFFECT_UNVERIFIABLE | ⚠️ Efeito não comprovado |
+| EXACT_EXECUTION_FAILED_MS / CHANNEL_ERROR | ❌ Falha de execução / comunicação |
+| DEVICE_OFFLINE (derivado de presença/prazo) | 🔴 Dispositivo offline |
+| CONNECTING / reconexão real | 🔄 Reconectando |
+| SUBSCRIBED após queda | ✅ Canal recuperado |
+| DEVICE_ONLINE (presença comprovada) | 🟢 Dispositivo online |
+| Presença confirmada | 👋 Presença confirmada |
+| MOTOR_LOCAL_READY + prova pertinente | ⚡ Dispositivo pronto |
+| TOKEN_REFRESH_DUE / TOKEN_REFRESH_REQUIRED | 🔑 Renovação de credencial |
+| HTTP_2XX na renovação confirmada | ✅ Sessão renovada |
+| DEVICE_HEARTBEAT_VERIFIED e vínculo preservado | 🔗 Pareamento preservado |
+
+Mapear transições existentes em vez de emitir aliases duplicados; ausência de evidência = PENDENTE, sem falso verde. Manter correlação, tempo de execução e transporte separados. JSON de retorno de erro pós-reserva deve conservar identificador e status seguro, sem segredos. Referências conceituais: [MCP Tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), [OpenTelemetry traces](https://opentelemetry.io/docs/concepts/signals/traces/), [Supabase Realtime](https://supabase.com/docs/guides/realtime), [PostgreSQL constraints](https://www.postgresql.org/docs/current/ddl-constraints.html). Referências são princípios, não dependências novas.
+
+### Ordem de trabalho prioritária e critérios de aceite
+
+1. Confirmar backend/banco efetivo da VPS e schema vivo por catálogo somente leitura, conferir MAIN/PRs/escritor e readback da edição de recibo incerta. Inventariar tabelas/RPCs/índices/RLS/loggers/retention/receitas existentes; não consultar Cloud como substituto nem despejar payloads.
+2. Fechar correlação e recuperação autorizada do recibo original, inclusive offline, separando prontidão de execução e histórico; testar queda entre claim/execução/ACK, expiração, revoke, perda de resposta, isolamento entre contas, resultado tardio e ausência de efeito duplicado. Validar contrato JSON, fila existente, journal e recibos.
+3. Reconciliar migração candidata C13.8 e os manifests, schemas/policies, backend, runtime nativo e logger; validar os sete novos efeitos por alvo real/fixture com autorização exata, manter as 24 anteriores, sem auto-grant. Testar Halo/cursor/readback/cleanup e saída do terminal.
+4. Expor catálogo/receitas/versionamento e leitura de estados/recibos pelo contrato API próprio, com log visual dos eventos provados. Vincular os 29 campos !MCCC ao checkpoint/RASTRO existente, sem memória paralela.
+5. Somente após testes/contraprova e autorização de publicação aplicável, promover o lote no mesmo serviço e banco da VPS, readback e rollback exato. Sem migração destrutiva, sem novo pareamento por rotina e sem substituir renderer ou motor.
+
+| Aceite mensurável | Meta (não resultado observado) |
+| --- | --- |
+| Registro de ferramentas operacionais / contratos | 31/31 remotas, duas locais segregadas |
+| Efeito remoto autorizado por ferramenta | 31/31 com recibo e contraprova aplicável |
+| Correlação e JSON validado das chamadas | 100% do lote de teste, inclusive erro pós-reserva |
+| Recibos terminais persistidos recuperados com Casa offline | 100% do lote autorizado |
+| Efeitos duplicados e perdas de recibos persistidos | 0 |
+| Regressões da base anterior e segredos nos logs | 0 |
+| Revogação, isolamento, validade e limpeza | negativas e contraprovas aprovadas |
+
+**NEXT_CURSOR prioritário:** etapa 1 → 2, antes de promover as sete ferramentas. Não repetir chamada de efeito incerto. Preservar trabalho dos especialistas e comunicar delta pelo fio existente. FIXED_POINT=PENDENTE.
+
+### RASTRO !MCCC — decisão e delta documental
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-PRIORIDADE-MEMORIA-OPERACIONAL-20261231
+FINDING_ID: C13-RECIBO-CORRELACAO-OFFLINE
+DATA_ISO: 2026-12-31T22:04:49-03:00
+AGENTE: ChatGPT (registro documental)
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: f4afa383ecfc908a3e34c6ea2fe239021203667c
+HEAD_SHA: f4afa383ecfc908a3e34c6ea2fe239021203667c
+BLOB_SHA: 4d828e6159d738c908a7d6b8bad13dfecdca5c9f
+ARQUIVO: checkpoint/README.md
+LINHA: "seção PRIORIDADE URGENTE inserida antes do Contrato de continuidade"
+DESCOBERTA: "24/24 seed e manifesto; C13.8 prevê 31; resposta genérica perde ID; consulta em trânsito exige prontidão"
+HIPOTESE: "Separar recuperação autorizada de recibo terminal de prontidão para execução permite continuidade offline sem replay"
+CAUSA: "Perda do identificador reproduzida em fixture; causa específica do recibo indisponível em produção UNKNOWN"
+BASELINE_T0: "C13.5 ativo, C13.8 candidato, 24 expostas; sem revalidar schema vivo da VPS"
+MENOR_DELTA: "Inserir prioridade, mapa SQL, catálogo, log, critérios e cursor neste checkpoint único; nenhum runtime alterado"
+TESTE: "Painel 2/2; contrato candidato 8/8; fixture de recibo em memória com uma reserva/consulta/cancelamento"
+RESULTADO_T1: "PASS em bancada; gravação anterior do candidato incerta; integração produção PENDENTE"
+CONTRAPROVA: "RDC independente no candidato; revalidar MCP próprio, offline, RLS e banco vivo"
+EVIDENCIA_SHA256: "dde8dc1a4bc2e6390b23026dfe9da0d24fd82a7eb9fe7568e3dad8e52c22aaa8 (arquivo live-diagnostics.test.mjs observado; hash do stdout não disponível)"
+RECIBO: "Testes focais com exit 0; manifesto/migrações e fontes vinculados acima; commit/readback deste delta é prova documental apenas"
+STATUS: "URGENTE / PREFERENCIAL / PENDENTE DE IMPLEMENTAÇÃO"
+DEPENDENCIAS: "owner e escritor existentes; VPS Supabase; API; motor C13.5/C13.8; autorização por efeito"
+ULTIMO_PASS: "2/2 painel + 8/8 contrato C13.8 em bancada; 24 base preservadas no inventário"
+NEXT_CURSOR: "Conferir banco efetivo/schema vivo e efeito da edição incerta; depois recuperar recibos de forma autorizada offline"
+FIXED_POINT: PENDENTE
+```
+
+#OBSERVACOES#: owner ServerVpss/CentralDarkDesktopCommanderMCP; doc_ref checkpoint/README.md; data UTC 2027-01-01T01:04:49Z; escopo prioridade de continuidade SQL/MCP; efeito esperado recuperação e entrega sem duplicação; teste e recibo conforme RASTRO; publicação documental não altera produção.
+
 ## Contrato de continuidade
 
 - Decisão vigente: [CD-PRODUCT-BOUNDARY-20261219](https://github.com/ServerVpss/CentralDark/blob/main/CentralDark-Core/docs/ARQUITETURA/CENTRALDARK-REMOTE-MCP-GATEWAY.md#cd-product-boundary-20261219). Recuperar BOOT → LEIA → owner → este checkpoint → [RASTRO do fork #3](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/3). O Core #2236 e o fork #1 já integrado são referências históricas para o produto comercial.
