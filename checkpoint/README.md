@@ -20,6 +20,8 @@
 
 - Contraprova de rota da Casa: a chamada `start_process` para consultar `hostname` via `ssh contabo` retornou `confirmation_deadline`, reserva `36ad7d73-6fe2-473f-ad6a-2777307d5019`. Histórico filtrado não confirmou a operação. Não houve repetição da reserva. MAIN de integração atualizada para `bbb7b241ba82cc2d6abbe30d6a98851f2683be37`, que acrescentou o RASTRO do cartão de consumo ao mesmo checkpoint.
 
+- MVP na Contabo `vmi3790535`, candidato `88bf06820fad994d8c32106ee40df6a060609e72`, [PR #7](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/7): compilado na bancada `/tmp/centraldark-linux-mvp.tE5pt0`; quatro testes Linux passaram, inclusive arquivo POSIX de autorização (RDC PID 1948077). CI do pacote Linux, portal de pareamento e Codespell verdes. Prova do motor real em stdio local: leitura de `/etc/hostname` passou, 461 processos retornados, `/usr/bin/hostname` devolveu `vmi3790535` (RDC PID 1956151, PID da operação 1956359). Ainda faltam os três recibos do MCP próprio; RDC ativo.
+
 ## PRIORIDADE URGENTE - memória operacional SQL e continuidade do MCP
 
 **Ordem do CHEFE — 31/12/2026, 22h04 Bahia (01/01/2027, 01:04 UTC):** iniciar/retomar preferencialmente por esta frente antes de ampliar capacidades dependentes. Transformar o Supabase PostgreSQL da VPS em memória operacional persistente do Segredo Agente Remoto, completando a biblioteca de ferramentas, contratos JSON, receitas, identidades, chamadas, eventos e último estado comprovado. Preservar C13.5 e todo o trabalho candidato C13.7/C13.8. Esta ordem prioriza a missão existente; não é autorização irrestrita para deploy, desligamento, migração destrutiva, novos grants ou acesso a dados de terceiros.
