@@ -1054,3 +1054,59 @@ FIXED_POINT: "SIM para desligamento autorizado desta unit; não declara conclus�
 
 **#OBSERVACOES#:** owner Commander; doc_ref checkpoint/README.md; UTC 2027-01-01T08:23:02Z; escopo RDC de terceiros na Contabo; desligamento intencional comprovado por SSH; arquivos e configuração do produto próprio preservados. Não reativar a unit por rotina de recuperação.
 
+
+---
+## RASTRO !MCCC — Linux: release assinado, comando público e 3/3 provas reais Contabo (01/01/2027)
+
+Este registro atualiza os estados históricos de espera acima: o CHEFE autorizou a publicação após a prova funcional. O menu foi testado em fixture real; a instalação nova em uma máquina de cliente ainda não foi comprovada. Não reinstalar o agente Contabo que já está operando.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-LINUX-SIGNED-RELEASE-PUBLIC-20270101
+FINDING_ID: LINUX-INSTALLER-PUBLIC-SIGNED-3OF3
+DATA_ISO: "2027-01-01T08:30:18Z"
+AGENTE: Jarvis / integração e QA independente
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: b5341fcf40c3ce4cd416222d6575cefc5496cedf
+HEAD_SHA: "Release imutável v0.3.8-alpha.0 aponta para 7f7d41ab583fb505322cfe5f658c6426147600f1; fonte do instalador 992a9b332240facec585f15e09081d5fdf9fda58."
+BLOB_SHA: 96641854ff2771114ea82976939d48ae6a153547
+ARQUIVO: "scripts/remote/install-centraldark-linux.sh; scripts/remote/build-centraldark-linux-release.sh; /etc/caddy/conf.d/commandermcp-web.Caddyfile; /etc/easypanel/traefik/config/centraldark-commandermcp-web.yaml"
+LINHA: "Builder integral e rota exata GET/HEAD /install.sh."
+DESCOBERTA: "Faltava a cadeia de assinatura de distribuição e a rota pública, embora a fonte e os testes do instalador estivessem aprovados."
+HIPOTESE: "Reutilizar o builder original, chave dedicada autorizada, tag exata e roteamento estático existente, preservando o motor ativo e o vínculo."
+CAUSA: "Não existia release Linux assinado nem chave de distribuição comprovada; a rota pública retornava HTTP418."
+BASELINE_T0: "MAIN fonte 992a9b33, CI remoto aprovado; v0.3.8-alpha.0 ainda inexistente. Caddy e Traefik anteriores SHA256 6e1eba7654129ed6ac1d974f4f9668ac9d10798e28c2475f1ceee3d7b0b91564 e 5e889fd736079e6d6f8e6f79ea1db9e232bf05ad718daa1d2b3bf8b034dc61af. RDC VPS OFFLINE intencional registrado em b5341fcf."
+MENOR_DELTA: "Build isolado do commit 7f7d41ab com lockfile, Node24.23 e npm ci offline; gerar assinatura dedicada RSA3072 autorizada, verificar par DER, distribuir somente quatro arquivos públicos; adicionar /install.sh GET/HEAD no owner Caddy/Traefik existente. Sem mudar Worker, DNS, firewall, backend, banco, conta ou sessão."
+TESTE: "npm run build PASS, 10/10 testes do instalador em fixture; CI Node22 anterior 123 PASS e 1 skip. Manifesto Linux compilado igual ao pin ativo cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3. Builder original assinou uma vez, checksum e assinatura Verified OK, bash -n aprovado, sem placeholder ou arquivo privado no pacote."
+RESULTADO_T1: "Pré-release v0.3.8-alpha.0 publicado, tag no commit 7f7d41ab. GET público do instalador HTTP200 e SHA256 f39c2773f2919489711566680dc030ccd00e6c96ca6e2be4a152f53ebfda451b, HEAD MIME text/x-shellscript; charset=utf-8 e no-store. GitHub GET anônimo 4/4 com SHA256 idênticos. Apenas o Caddy existente recebeu reload de configuração."
+CONTRAPROVA: "Contabo pelo MCP próprio em conversa ChatGPT separada: read_file /etc/hostname 08:22:08.139287→08:22:08.328654Z retornou vmi3790535; list_processes 08:22:58.649738→08:22:58.860529Z retornou 459 registros; start_process hostname 08:24:31.793288→08:24:32.041663Z retornou vmi3790535, confirmação local do owner válida. Juiz independente: 3/3 concluídas, Casa24 e Contabo3 grants, fila0/174, reservas0. Rota privada Caddy wrong host404/POST405, público POST418, Admin302, API200, Commander1/1, RDC PID717 ausente. Readback final exit0."
+EVIDENCIA_SHA256: 3b61d7d2196205eb379b396250394bfea09eba580314c32b84e3ecee6d4ab4cb
+RECIBO: "Tag, quatro SHA256 públicos, duas configurações e recibos Contabo no JSON abaixo. Chave pública DER SHA256 1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f; chave privada não exportada, não publicada e não registrada. Casa checkpoint SHA256 8D5BCA3620744FEAE87AA1E57FD51B0F61CE421703A4E30300A9DE461FEA1118."
+STATUS: "RELEASE ASSINADO E ROTA PÚBLICA APROVADOS / CONTABO 3/3 / RDC VPS OFFLINE INTENCIONAL / INSTALAÇÃO NOVA AINDA NÃO HOMOLOGADA"
+DEPENDENCIAS: "HTTPS público existente em Caddy/Traefik, GitHub release imutável e pin nativo do motor existente. Cloudflare Pages conserva o site anterior validado (não distribui /install.sh); não prometer esse fallback para o instalador. Sem nova porta pública, novo serviço ou novo vínculo."
+ULTIMO_PASS: "Public SHA exato f39c2773…, 4/4 ativos anônimos, 3/3 ferramentas Contabo concluídas e verificadas, Commander1/1. RDC VPS permanece OFFLINE intencional."
+NEXT_CURSOR: "O CHEFE tem o comando único público. Instalação limpa de novo cliente e menu no ambiente real são próximos critérios separados; não instalar novamente no Contabo atual, não repetir as 3 provas aprovadas sem mudança, não reativar RDC."
+FIXED_POINT: "SIM para publicação assinada, URL e provas MCP Contabo 3/3; PENDENTE para instalação limpa de cliente novo e validação do menu no host real."
+```
+
+**Comando entregue ao CHEFE:**
+
+```bash
+curl -fsSL https://mcp.centralldark.com/install.sh | bash
+```
+
+**Provas:** [release público](https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/tag/v0.3.8-alpha.0), [instalador público](https://mcp.centralldark.com/install.sh), [conta Contabo pelo MCP próprio](https://chatgpt.com/c/6b37370b-fb1c-83e8-aafb-c7cd4bb48263). Bundle 1.267.538 bytes, checksum 112 bytes, assinatura 384 bytes, instalador 28.617 bytes verificados. A rota aponta para `web/.deploy/installers/current` → `v0.3.8-alpha.0` com somente o script público. Roteador limita Host e GET/HEAD. Caddy SHA256 4be14728d184fcf38067ef647f0326b0b1937f5e80c1c816a9a54d1ee680cfe8; Traefik SHA256 937ddd7cddc90ed31f18a5335b008b4b42b7ec4029214d1330215d737de4f0a7. Reversão: retirar apenas a regra Path(/install.sh) e o bloco @installer adicionados, validar os hashes anteriores registrados em BASELINE_T0 e reload nativo do Caddy; manter release, tag, configuração e histórico preservados. Não alterar roteamento API/OAuth, DNS ou serviço RDC.
+
+**Recibo canônico SHA256**:
+
+```json
+{"source":"7f7d41ab583fb505322cfe5f658c6426147600f1","installerSource":"992a9b332240facec585f15e09081d5fdf9fda58","tag":"v0.3.8-alpha.0","prerelease":true,"publicKeyDerSha256":"1c7c910b508e8d9979841c5c6b5d71f4d9919198a812c652f886779403cfca6f","linuxManifestSha256":"cfad559893ee8c82b7e8aa19d19427afa9632c5febfc340ca0967ecc82addaa3","bundleSha256":"6395cebbd101ba37d0baca07e5eb5e84862dda63fe78ca5a12f87dd73eff3ff3","checksumSha256":"94d2403d9a655dfbfe106c11701317c0dcfc982b463b3c7423be7fca4283968a","signatureSha256":"f4c3b8ebd9251b589568501d19cbebace55e7c62570a5aeeb593e10f2d24d5a1","installerSha256":"f39c2773f2919489711566680dc030ccd00e6c96ca6e2be4a152f53ebfda451b","publicAssets":"4/4","caddy":"4be14728d184fcf38067ef647f0326b0b1937f5e80c1c816a9a54d1ee680cfe8","traefik":"937ddd7cddc90ed31f18a5335b008b4b42b7ec4029214d1330215d737de4f0a7","publicGetHead":200,"publicPost":418,"admin":302,"api":200,"commanderReplicas":"1/1","contaboReceipts":"3/3","rdcVps":"intentional_offline","newRealInstallProven":false,"workerDnsChanged":false,"pagesInstallerFallback":false,"contaboProofs":[{"tool":"read_file","start":"2027-01-01T08:22:08.139287Z","done":"2027-01-01T08:22:08.328654Z","result":"vmi3790535"},{"tool":"list_processes","start":"2027-01-01T08:22:58.649738Z","done":"2027-01-01T08:22:58.860529Z","count":459},{"tool":"start_process","start":"2027-01-01T08:24:31.793288Z","done":"2027-01-01T08:24:32.041663Z","result":"vmi3790535","ownerApproval":true}],"casaGrants":24,"contaboGrants":3,"casaCheckpoint":"8D5BCA3620744FEAE87AA1E57FD51B0F61CE421703A4E30300A9DE461FEA1118"}
+```
+
+**#OBSERVACOES#:** site e release comprovados não equivalem a uma instalação nova ou a autorização adicional; manter a distinção. Este commit documental não muda produção.
+
+**Retorno do CHEFE após a publicação:** execução real do comando sem argumentos como root alcançou o instalador, mas foi recusada pelo modo padrão --user. A versão v0.3.8-alpha.0 continua imutável; a correção do menu e da seleção de modo para root será candidata v0.3.8-alpha.1, com nova validação, assinatura e publicação. Não repetir instalação no Contabo atual nem substituir o tag ou os arquivos publicados. A homologação de instalação nova continua pendente.
+
