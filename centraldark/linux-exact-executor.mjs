@@ -11,7 +11,6 @@ import { SERVER_ORIGIN } from "./remote-config.mjs";
 
 const runtimeType = "node-linux-headless";
 const protocol = "centraldark-native-tools-v1";
-const client = "https://chatgpt.com/oauth/client.json";
 const resource = SERVER_ORIGIN + "/api/mcp";
 const hostnameFile = "/etc/hostname";
 const hostnameCommand = "/usr/bin/hostname";
@@ -25,6 +24,17 @@ const sha256 = text => createHash("sha256").update(text).digest("hex");
 const object = value => !!value && typeof value === "object" && !Array.isArray(value);
 const uuid = value => typeof value === "string" && uuidPattern.test(value);
 const hex = value => typeof value === "string" && digestPattern.test(value);
+// Same CIMD public-client identity rule as src/commander-oauth-client.ts,
+// kept local so the installed Linux agent does not require a newer dist bundle.
+function clientMetadataUrl(value) {
+  if (typeof value !== "string" || value.length > 512) return false;
+  let u;
+  try { u = new URL(value); } catch { return false; }
+  if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash || u.href !== value) return false;
+  const host = u.hostname;
+  if (host === "localhost" || /^[0-9.]+$/.test(host) || host.startsWith("[") || !host.includes(".")) return false;
+  return u.pathname.length > 1 && /^\/[A-Za-z0-9._~%!$&'()*+,;=:@/-]+$/.test(u.pathname);
+}
 const fieldKeys = (value, allowed) => object(value) && Object.keys(value).every(key => allowed.includes(key));
 
 function canonical(value) {
@@ -239,7 +249,7 @@ export function createLinuxExactExecutor({
   function validOwner(value) {
     const session = getSession();
     return !!session && value.owner_id === session.owner_user_id && value.device_id === session.device_id &&
-      value.native_session_id === boundSession && value.client_id === client && value.resource === resource;
+      value.native_session_id === boundSession && clientMetadataUrl(value.client_id) && value.resource === resource;
   }
 
   function toolsetValid(value,id) {

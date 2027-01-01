@@ -13,10 +13,10 @@ const fixtureHostname = "vmi3790535-fixture";
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const manifest = readFileSync(new URL("../../src/commander-tool-manifest.json",import.meta.url));
 
-async function fixture({receiptVersion,rawResult,elapsed}={}) {
+async function fixture({receiptVersion,rawResult,elapsed,clientId}={}) {
   let session = {device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent",token:"X".repeat(43)};
   const identity = {device_id:session.device_id,owner_id:session.owner_user_id,native_session_id:randomUUID(),
-    request_session_id:randomUUID(),scope:"mcp.tools",client_id:"https://chatgpt.com/oauth/client.json",resource:origin+"/api/mcp"};
+    request_session_id:randomUUID(),scope:"mcp.tools",client_id:clientId??"https://chatgpt.com/oauth/client.json",resource:origin+"/api/mcp"};
   const consentId = randomUUID();
   const clock = Date.now();
   const deadline = new Date(clock+30000).toISOString();
@@ -146,6 +146,26 @@ test("Linux confirms local toolset then claims, executes and finishes exactly th
     assert.equal(receipt.status,"completed");
     assert.equal(receipt.native_receipt.terminal,"completed");
     assert.ok(receipt.claim_id.length===36);
+  }
+});
+
+test("Linux toolset accepts OpenCode/Hermes CIMD clients and rejects non-metadata client IDs",async()=>{
+  for(const clientId of ["https://opencode.ai/oauth/opencode/client.json","https://hermesagent.com/oauth/client-metadata.json"]) {
+    const ctx=await fixture({clientId});
+    await ctx.executor.poll();
+    assert.equal(ctx.session().linux_exact_grants,undefined);
+    assert.match(ctx.activity.events.join("\n"),/Autorização local necessária/);
+    ctx.grantPermit();
+    await ctx.executor.poll();
+    assert.equal(ctx.session().linux_exact_grants.length,1);
+    assert.equal(ctx.session().linux_exact_grants[0].client_id,clientId);
+  }
+  for(const clientId of ["https://opencode.ai/oauth/opencode/client.json?x=1","http://opencode.ai/oauth/client.json","https://localhost/client.json"]) {
+    const ctx=await fixture({clientId});
+    await ctx.executor.poll();
+    ctx.grantPermit();
+    await ctx.executor.poll();
+    assert.equal(ctx.session().linux_exact_grants,undefined);
   }
 });
 

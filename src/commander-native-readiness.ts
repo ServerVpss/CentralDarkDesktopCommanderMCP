@@ -4,11 +4,11 @@ import {createHash} from 'node:crypto';
 import {crc32,inflateSync} from 'node:zlib';
 import {projectProcesses} from './mcp-public-transport.js';
 import {linuxNativeProfileSchema,type LinuxNativeProfile,type LinuxPersistentScope} from './commander-remote-tool-policy-preflight.mjs';
+import {isClientMetadataUrl} from './commander-oauth-client.js';
 
 const HEX=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const RESOURCE='https://mcp.centralldark.com/api/mcp';
-const CLIENT='https://chatgpt.com/oauth/client.json';
 function object(x:unknown):x is Record<string,unknown>{return !!x&&typeof x==='object'&&!Array.isArray(x);}
 function canonical(x:any):string {if(x===null||typeof x!=='object')return JSON.stringify(x);if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}';}
 const hash=(x:string)=>createHash('sha256').update(x).digest('hex');
@@ -134,7 +134,7 @@ export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,re
   return {policies,proofs:native.proofs};
  }
  async function nativeProof(p:Principal,row:Row){
-  if(p.clientId!==CLIENT||p.resource!==RESOURCE||!Array.isArray(p.scopes)||p.scopes.length!==1||p.scopes[0]!=='mcp.tools'||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now()||!UUID.test(p.grantId))return null;
+  if(!isClientMetadataUrl(p.clientId)||p.resource!==RESOURCE||!Array.isArray(p.scopes)||p.scopes.length!==1||p.scopes[0]!=='mcp.tools'||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now()||!UUID.test(p.grantId))return null;
   const snap=await snapshot(p);if(!snap||!snap.policies.has(row.name)||!HEX.test(row.policyDigest))return null;
   const def=defs.get(row.name);if(!def||def.schemaDigest!==row.schemaDigest||def.guard!==row.guard||def.effect!==row.effect)return null;
   const current=snap.policies.get(row.name)!;

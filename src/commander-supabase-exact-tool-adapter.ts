@@ -4,6 +4,7 @@ import {projectHistoricalReceipt} from './commander-exact-public-tools.js';
 import {createHash} from 'node:crypto';
 import {nativeOutcomeTerminal,type NativeDispatchOutcome} from './commander-native-receipt.js';
 import type {LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
+import {isClientMetadataUrl} from './commander-oauth-client.js';
 const manifest=JSON.parse(fs.readFileSync(new URL('./commander-tool-manifest.json',import.meta.url),'utf8'));
 type P={ownerId:string;sessionId:string;clientId:string;deviceId:string;grantId:string;resource:string;scopes:string[];expiresAt:number};
 type ExactRow={name:string;policyDigest:string;schemaDigest:string;effect:string;guard:string};
@@ -20,7 +21,7 @@ const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 function canonical(x:any):string {if(x===null||typeof x!=='object')return JSON.stringify(x);if(Array.isArray(x))return '['+x.map(canonical).join(',')+']';return '{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canonical(x[k])).join(',')+'}'}
 const definitions=new Map<string,{schemaDigest:string;effect:string;guard:string}>(manifest.tools.filter((t:any)=>t.policy.remotePotential).map((t:any)=>[t.name,{schemaDigest:hash(canonical(t.inputSchema)),effect:t.policy.effect,guard:t.policy.guard}]));
 const rowMatches=(r:any):r is ExactRow=>{if(!r||typeof r.name!=='string'||!hex.test(r.policyDigest)||!hex.test(r.schemaDigest))return false;const def=definitions.get(r.name);return !!def&&def.schemaDigest===r.schemaDigest&&def.effect===r.effect&&def.guard===r.guard};
-const permitted=(p:P)=>p.resource==='https://mcp.centralldark.com/api/mcp'&&p.clientId==='https://chatgpt.com/oauth/client.json'&&p.scopes.length===1&&p.scopes[0]==='mcp.tools'&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt>Date.now();
+const permitted=(p:P)=>p.resource==='https://mcp.centralldark.com/api/mcp'&&isClientMetadataUrl(p.clientId)&&p.scopes.length===1&&p.scopes[0]==='mcp.tools'&&Number.isSafeInteger(p.expiresAt)&&p.expiresAt>Date.now();
 export function createSupabaseExactToolAdapter(admin:Pick<SupabaseClient,'rpc'>,readiness?:Readiness){
  // No readiness means no new catalogue or result. Existing legacy adapter is separate.
  async function exactAuthority(token:string,p:P,tool:string){

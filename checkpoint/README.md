@@ -1517,3 +1517,47 @@ FIXED_POINT: false
 Arquivos compartilhados a reconciliar: `src/commander-native-readiness.ts`, `src/commander-oauth-consent-html.ts`, `src/commander-resource-oauth.ts`. Preservar perfil Linux v3, escolhas explícitas do proprietário e identidade de cliente. Validar conjuntamente as migrations `20270101095726_commander_persistent_scoped_effect.sql` e `20270101120000_commander_oauth_cimd_clients.sql`; a primeira muda uma função cuja definição anterior é exigida pela segunda. Não remover as verificações de integridade para conseguir uma passagem. Validar destinos e limites da obtenção de metadados de clientes externos antes de ativar o candidato.
 
 Nenhum arquivo local não publicado foi presumido salvo. Nenhum serviço, banco, instalação, credencial, pareamento ou permissão real foi alterado nesta etapa. A publicação da fonte não equivale à ativação em produção.
+
+
+## RASTRO - 2027-01-01 - integracao do acesso continuo com clientes MCP
+
+```yaml
+MISSION_ID: "CD-COMMANDER-NATIVE-PERMISSIONS-20270101"
+CHECKPOINT_ID: "checkpoint/README.md"
+DELTA_ID: "integrate-continuous-cimd-PR8"
+FINDING_ID: "four-conflicts-and-sql-order"
+DATA_ISO: "2027-01-01T11:39:51+00:00"
+AGENTE: "SOL / integrador autorizado pelo CHEFE"
+OWNER: "CentralDarkDesktopCommanderMCP"
+REPO: "ServerVpss/CentralDarkDesktopCommanderMCP"
+BRANCH: "main"
+MAIN_SHA: "28e6963ed3a5008fc7a4136d9ce6eca7cf7b0fb4"
+HEAD_SHA: "b9871968c0aa60be88a08232a48189109d67cb00"
+BLOB_SHA: "92543c7902d8a3d9f237462ef891668400164e73"
+ARQUIVO: "checkpoint/README.md; PR 8"
+LINHA: "append"
+DESCOBERTA: "Quatro conflitos de codigo reconciliados; CIMD ja ativo no banco; acesso continuo ainda nao aplicado."
+HIPOTESE: "As duas alteracoes da funcao prepare comutam e preservam a autoridade anterior."
+CAUSA: "Dois deltas independentes ancoravam a mesma definicao anterior. O merge tambem exigia conservar os tipos e testes dos dois perfis."
+BASELINE_T0: "MAIN 28e6963e; OpenCode b9871968; prepare ativo 6ad486758a0cf93e1847e81428acca5e; agente root ativo."
+MENOR_DELTA: "13 arquivos de integracao, guardas exatas das duas migrations, protecao de leitura externa de metadados e este registro. Sem nova instalacao."
+TESTE: "Build aprovado; 153 testes aprovados, zero falhas e tres pulados. Ensaio SQL no banco real com rollback: COMBINED_SQL_EFFECT_POLICY_PASS."
+RESULTADO_T1: "Candidato integrado testado; migracao em transacao de ensaio nao deixou alteracao no banco ativo."
+CONTRAPROVA: "Prepare original 2ba0ed7e8d53851741c12b5b54f828cc; DOT 054b71bab0bd7ab26cb70099ecefe646; CIMD 6ad486758a0cf93e1847e81428acca5e; combinado 3c300349b0ecdf65cf25a5c0913ea31e em ambas ordens. Acesso fora da pasta recusado."
+EVIDENCIA_SHA256: "a533f8f606efcd5e7c45b944037091752640d82d2a78cbbbb0550deb850febc9"
+RECIBO: "RDC 42696 build e suite PASS; RDC 51984 SQL ensaio PASS e rollback confirmado; hashes abaixo."
+STATUS: "INTEGRACAO_TESTADA_FONTE_PRONTA"
+DEPENDENCIAS: "Conferir CI oficial, mecanismo ativo de publicacao, pacote assinado e efeitos reais autorizados antes de concluir."
+ULTIMO_PASS: "153 testes, zero falhas, tres skips, compilacao e ensaio SQL aprovados."
+NEXT_CURSOR: "Publicar merge na MAIN, confirmar CI e atualizar os componentes existentes pelo fluxo de distribuicao autorizado."
+FIXED_POINT: false
+```
+
+O merge preserva a selecao explicita de ferramentas e limites pelo proprietario, revogacao e a identidade de cliente. Os dois hashes conhecidos de entrada de prepare sao aceitos; demais guardas permanecem. Leitura dos metadados externos limitada a HTTPS na porta padrao, DNS publico validado e conectado diretamente, sem seguir redirecionamentos e com limite de bytes; retorno ChatGPT original exato preservado. Nenhuma nova permissao, credencial, pareamento, banco ou instalacao foi criada.
+
+| Comprovante | SHA256 |
+|---|---|
+| secure-build | `b8a296039872d7297c377062006bce3766fff79344ce7ece1b66876754de9f1c` |
+| secure-suite | `a533f8f606efcd5e7c45b944037091752640d82d2a78cbbbb0550deb850febc9` |
+
+Ensaio SQL: transacao revertida; leitura posterior confirmou o hash CIMD original e ausencia do helper de acesso continuo. Nao equivale a migracao aplicada. Testes de clientes externos usam fixtures; prova de login real permanece pendente. PR #8: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/8.

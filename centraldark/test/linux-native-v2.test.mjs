@@ -90,10 +90,10 @@ async function realEngine(path){
   return {listTools:()=>client.listTools(),callTool:(name,args)=>client.callTool({name,arguments:args},undefined,{timeout:30000}),close:()=>client.close()};
 }
 
-async function fixture(engine,sessionFile,continuousRoot=null){
+async function fixture(engine,sessionFile,continuousRoot=null,clientId="https://chatgpt.com/oauth/client.json"){
   let session={device_id:randomUUID(),owner_user_id:randomUUID(),binding_mode:"persistent",token:"X".repeat(43)};
   const identity={device_id:session.device_id,owner_id:session.owner_user_id,native_session_id:randomUUID(),
-    request_session_id:randomUUID(),scope:"mcp.tools",client_id:"https://chatgpt.com/oauth/client.json",resource:origin+"/api/mcp"};
+    request_session_id:randomUUID(),scope:"mcp.tools",client_id:clientId,resource:origin+"/api/mcp"};
   const ownerScope={...identity};delete ownerScope.scope;
   const consentId=randomUUID();let toolset,pending=[],proposal,confirmed=false,claimHook=null,toolsetEnabled=!continuousRoot,claimSource=true;
   if(continuousRoot){
@@ -144,6 +144,19 @@ async function fixture(engine,sessionFile,continuousRoot=null){
     enableToolset(){toolsetEnabled=true;},setClaimSource(v){claimSource=v;},poll:()=>executor.poll(),grant:()=>writeLinuxPermit(sessionFile,"toolset",{id:consentId,digest:toolset.set_digest}),
     async restart(){executor=createLinuxExactExecutor(opts);await executor.probe();beat();}};
 }
+
+test("v2 accepts a non-ChatGPT CIMD client toolset without widening local policy",async()=>{
+  const dir=mkdtempSync(join(tmpdir(),"cd-linux-v2-cimd-"));
+  try{
+    const sessionFile=join(dir,"session.json"),clientId="https://opencode.ai/oauth/opencode/client.json";
+    const ctx=await fixture(mockedEngine(),sessionFile,null,clientId);
+    await ctx.poll();assert.equal(ctx.session().linux_exact_grants,undefined);
+    ctx.grant();await ctx.poll();
+    assert.equal(ctx.session().linux_exact_grants.length,1);
+    assert.equal(ctx.session().linux_exact_grants[0].client_id,clientId);
+    assert.equal(ctx.caps().exact_native.policies.length,5);
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
 
 const enginePath=process.env.CD_LINUX_V2_TEST_MOTOR,root=process.env.CD_LINUX_V2_TEST_FILES;
 test("real motor exact Linux root/common file read/create/edit/terminal, no unauthorized effect, restart",{skip:!enginePath||!root},async()=>{

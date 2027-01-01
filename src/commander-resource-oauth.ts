@@ -4,12 +4,11 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {createToolsetConsentAdapter} from './commander-toolset-consent-adapter.js';
 import type {LinuxNativeProfile,LinuxPersistentScope} from './commander-remote-tool-policy-preflight.mjs';
 import {commanderOAuthDocument,commanderOAuthConsentBody,commanderOAuthRecoveryBody,commanderOAuthWaitingBody} from './commander-oauth-consent-html.js';
+import {CHATGPT_CLIENT_ID,CHATGPT_REDIRECT_URI,isClientMetadataUrl,isRedirectUri,readClientMetadata} from './commander-oauth-client.js';
 type ToolPolicy={tool:string;authorized_roots:string[];constraints:Record<string,unknown>;linuxProfile?:LinuxNativeProfile;persistentScope?:LinuxPersistentScope};
 export type ExactToolsetOptions={resolvePolicySet:(context:{ownerId:string;sessionId:string;deviceId:string;upstreamClientId:string})=>Promise<ToolPolicy[]|null>};
 
 
-const CLIENT='https://chatgpt.com/oauth/client.json';
-const REDIRECT='https://chatgpt.com/connector_platform_oauth_redirect';
 const SCOPE='mcp.read';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPAQUE=/^[A-Za-z0-9_-]{43}$/;
@@ -21,9 +20,18 @@ const digest=(s:string)=>createHash('sha256').update(s).digest('hex');
 const challenge=(s:string)=>createHash('sha256').update(s).digest('base64url');
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const safeEqual=(a:string,b:string)=>Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
+const loopback=(u:URL)=>u.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(u.hostname);
+function redirectMatches(registered:string,requested:string):boolean{
+ if(registered===requested)return true;
+ let a:URL,b:URL;try{a=new URL(registered);b=new URL(requested)}catch{return false}
+ // RFC 8252 section 7.3: loopback redirects may use any ephemeral port.
+ // Match scheme, host, path and query; ignore port for loopback only.
+ return loopback(a)&&loopback(b)&&a.hostname===b.hostname&&a.pathname===b.pathname&&a.search===b.search
+  &&!a.username&&!a.password&&!a.hash&&!b.username&&!b.password&&!b.hash;
+}
 
 type Principal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
-type ExternalFlow={state:string;challenge:string;upstreamVerifier:string;expires:number;scope:string};
+type ExternalFlow={state:string;challenge:string;upstreamVerifier:string;expires:number;scope:string;clientId:string;redirectUri:string};
 type Device={id:string;name:string;bindingMode:'lease'|'persistent';allowedTools:string[];policySet?:ToolPolicy[]};
 type Consent={flow:ExternalFlow;user:string;session:string;devices:Device[];csrf:string;cookie:string;expires:number};
 type Options={admin:SupabaseClient|null;publicOrigin:string;supabaseUrl:string;publishableKey:string;upstreamClientId:string;fetchImpl?:typeof fetch;now?:()=>number;exactToolsets?:ExactToolsetOptions};
@@ -91,7 +99,7 @@ export class CommanderResourceOAuth {
   for(const [k,v] of this.waiting)if(v.expires<=now)this.waiting.delete(k);
  }
  private returnClient(res:ServerResponse,flow:ExternalFlow,value:{code:string}|{error:string},formComplete=false):void {
-  const url=new URL(REDIRECT);url.search=new URLSearchParams({...value,state:flow.state,iss:this.options.publicOrigin}).toString();
+  const url=new URL(flow.redirectUri);url.search=new URLSearchParams({...value,state:flow.state,iss:this.options.publicOrigin}).toString();
   if(!formComplete){redirect(res,url.href);return;}
   // End the same-origin form POST before navigating to the exact registered client callback.
   // Chromium can block external redirect chains under form-action 'self'. Keep the policy intact.
@@ -99,16 +107,19 @@ export class CommanderResourceOAuth {
   headers(res);res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');
   res.setHeader('Content-Security-Policy',"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   res.setHeader('X-Frame-Options','DENY');
-  const consentConfirmed='code' in value;
-  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url='+target+'"><title>CentralDark Commander</title><h1>'+(consentConfirmed?'Autorização confirmada':'Autorização não concluída')+'</h1><p>'+(consentConfirmed?'Volte ao ChatGPT para concluir a conexão.':'Retornando ao ChatGPT. Se necessário, comece uma nova solicitação pelo conector.')+'</p><a rel="noreferrer" href="'+target+'">Continuar para ChatGPT</a></html>');
+  const consentConfirmed='code' in value,chatgpt=flow.clientId===CHATGPT_CLIENT_ID,app=chatgpt?'ChatGPT':'aplicativo';
+  res.end('<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url='+target+'"><title>CentralDark Commander</title><h1>'+(consentConfirmed?'Autorização confirmada':'Autorização não concluída')+'</h1><p>'+(consentConfirmed?'Volte ao '+app+' para concluir a conexão.':'Retornando ao '+app+'. Se necessário, comece uma nova solicitação pelo conector.')+'</p><a rel="noreferrer" href="'+target+'">Continuar para '+(chatgpt?'ChatGPT':'o aplicativo')+'</a></html>');
  }
- private async checkClient():Promise<boolean>{
+ private async checkClient(clientId:string,redirectUri:string):Promise<boolean>{
+  if(!isClientMetadataUrl(clientId)||!isRedirectUri(redirectUri))return false;
+  if(clientId===CHATGPT_CLIENT_ID)return redirectUri===CHATGPT_REDIRECT_URI;
   try{
-   const r=await this.fetcher(CLIENT,{redirect:'error',signal:AbortSignal.timeout(6000),headers:{Accept:'application/json'}});
-   if(!r.ok)return false;const text=await r.text();if(text.length>32768)return false;const d=JSON.parse(text);
-   return d.client_id===CLIENT&&Array.isArray(d.redirect_uris)&&d.redirect_uris.includes(REDIRECT)
-    &&Array.isArray(d.token_endpoint_auth_methods_supported)&&d.token_endpoint_auth_methods_supported.includes('none')
-    &&Array.isArray(d.grant_types)&&d.grant_types.includes('authorization_code');
+   const d=JSON.parse(await readClientMetadata(clientId,this.fetcher));
+   if(!d||typeof d!=='object'||Array.isArray(d)||d.client_id!==clientId)return false;
+   if(!Array.isArray(d.redirect_uris)||!d.redirect_uris.some((u:unknown)=>typeof u==='string'&&isRedirectUri(u)&&redirectMatches(u,redirectUri)))return false;
+   const methods=Array.isArray(d.token_endpoint_auth_methods_supported)?d.token_endpoint_auth_methods_supported:[];
+   if(!methods.includes('none')&&d.token_endpoint_auth_method!=='none')return false;
+   return Array.isArray(d.grant_types)&&d.grant_types.includes('authorization_code');
   }catch{return false;}
  }
  private async verifyUpstream(token:string):Promise<{user:string;session:string;email:string}|null>{
@@ -129,7 +140,7 @@ export class CommanderResourceOAuth {
   const r=await this.admin.rpc('mcp_commander_oauth_identity',{p_access_digest:digest(token)});
   const p=r.data as Principal|null;
   if(r.error||!p||!UUID.test(p.ownerId)||!UUID.test(p.sessionId)||!UUID.test(p.deviceId)||!UUID.test(p.grantId)
-   ||p.clientId!==CLIENT||p.resource!==this.resource||!Array.isArray(p.scopes)||p.scopes.length!==1||!this.scopes().includes(p.scopes[0])
+   ||!isClientMetadataUrl(p.clientId)||p.resource!==this.resource||!Array.isArray(p.scopes)||p.scopes.length!==1||!this.scopes().includes(p.scopes[0])
    ||!Number.isFinite(p.expiresAt)||p.expiresAt<=this.now())return null;
   return p;
  }
@@ -169,15 +180,17 @@ export class CommanderResourceOAuth {
   }
   if(authRequest){
    const p=url.searchParams;const requestedState=p.get('state')||'';
-   if(!unique(p)||p.get('client_id')!==CLIENT||p.get('redirect_uri')!==REDIRECT||!requestedState||requestedState.length>1024){
+   const clientId=p.get('client_id')||'',redirectUri=p.get('redirect_uri')||'';
+   if(!unique(p)||!isClientMetadataUrl(clientId)||!isRedirectUri(redirectUri)||!requestedState||requestedState.length>1024){
     json(res,400,{error:'invalid_client_or_redirect'});return true;
    }
-   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL,scope:this.requestedScope(p.get('scope'))||''};
+   const flow:ExternalFlow={state:requestedState,challenge:p.get('code_challenge')||'',upstreamVerifier:random(),expires:this.now()+TTL,scope:this.requestedScope(p.get('scope'))||'',clientId,redirectUri};
+   if(!await this.checkClient(clientId,redirectUri)){json(res,400,{error:'invalid_client'});return true;}
    if(p.get('resource')!==this.resource||!this.scopes().includes(flow.scope)||p.get('response_type')!=='code'||p.get('code_challenge_method')!=='S256'||!OPAQUE.test(flow.challenge)){
     this.returnClient(res,flow,{error:'invalid_request'});return true;
    }
-   if(this.flows.size+this.consents.size+this.waiting.size>=MAX_PENDING||!await this.checkClient()){
-    this.returnClient(res,flow,{error:'temporarily_unavailable'});return true;
+   if(this.flows.size+this.consents.size+this.waiting.size>=MAX_PENDING){
+    json(res,503,{error:'temporarily_unavailable'});return true;
    }
    const upstreamState=random();this.flows.set(upstreamState,flow);
    const u=new URL(this.options.supabaseUrl+'/auth/v1/oauth/authorize');
@@ -211,12 +224,13 @@ export class CommanderResourceOAuth {
      devices=projected.filter(x=>Array.isArray(x.policySet)&&x.policySet.length>0&&x.policySet.length<=31);
     }
     if(!devices.length){
-     html(res,409,'<h1>Nenhum dispositivo vinculado disponível</h1><p>No Segredo Agente Remoto, confirme o vínculo e tente conectar novamente pelo ChatGPT.</p>');return true;
+     html(res,409,'<h1>Nenhum dispositivo vinculado disponível</h1><p>No Segredo Agente Remoto, confirme o vínculo e tente conectar novamente pelo aplicativo.</p>');return true;
     }
     const ticket=random(),csrf=random(),cookie=random();
+    const appName=flow.clientId===CHATGPT_CLIENT_ID?'ChatGPT':'seu aplicativo';
     this.consents.set(ticket,{flow,user:id.user,session:id.session,devices,csrf,cookie,expires:this.now()+TTL});
     res.setHeader('Set-Cookie','__Host-commander_consent='+cookie+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=300');
-    html(res,200,commanderOAuthConsentBody(flow.scope,id.email,devices,ticket,csrf));return true;
+    html(res,200,commanderOAuthConsentBody(flow.scope,id.email,devices,ticket,csrf,appName));return true;
    }catch{this.returnClient(res,flow,{error:'server_error'});return true;}
   }
   if(consent){
@@ -244,7 +258,7 @@ export class CommanderResourceOAuth {
     if(device.bindingMode!=='persistent'||!device.policySet){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     const current=await this.policySet(c.user,c.session,device.id);
     if(!current||JSON.stringify(current)!==JSON.stringify(device.policySet)){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
-    const context={ownerId:c.user,sessionId:c.session,upstreamClientId:this.options.upstreamClientId,deviceId:device.id,bindingMode:device.bindingMode,clientId:CLIENT,resource:this.resource,scope:c.flow.scope,redirect:REDIRECT};
+    const context={ownerId:c.user,sessionId:c.session,upstreamClientId:this.options.upstreamClientId,deviceId:device.id,bindingMode:device.bindingMode,clientId:c.flow.clientId,resource:this.resource,scope:c.flow.scope,redirect:c.flow.redirectUri};
     const tools=current.filter(t=>!selectable||p.get(selectionKey(t.tool))==='1').map(t=>t.tool);
     if(!tools.length){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
     const pending=await createToolsetConsentAdapter(this.admin,async(_context,name)=>{
@@ -261,28 +275,29 @@ export class CommanderResourceOAuth {
 
    const issueRpc=device.bindingMode==='persistent'?'mcp_commander_oauth_issue_persistent':'mcp_commander_oauth_issue';
    const r=await this.admin.rpc(issueRpc,{p_user:c.user,p_session:c.session,p_upstream_client:this.options.upstreamClientId,p_device:p.get('device'),
-    p_id:grantId,p_client:CLIENT,p_resource:this.resource,p_scope:SCOPE,p_redirect:REDIRECT,p_code_digest:digest(code),p_challenge:c.flow.challenge});
+    p_id:grantId,p_client:c.flow.clientId,p_resource:this.resource,p_scope:SCOPE,p_redirect:c.flow.redirectUri,p_code_digest:digest(code),p_challenge:c.flow.challenge});
    if(r.error||r.data!==grantId){this.returnClient(res,c.flow,{error:'access_denied'},true);return true;}
    this.returnClient(res,c.flow,{code},true);return true;
   }
   const p=await form(req);
-  if(!p||p.get('client_id')!==CLIENT||req.headers.authorization||p.has('client_secret')||p.has('client_assertion')){
+  const clientId=p?.get('client_id')||'';
+  if(!p||!isClientMetadataUrl(clientId)||req.headers.authorization||p.has('client_secret')||p.has('client_assertion')){
    json(res,400,{error:'invalid_client'});return true;
   }
   if(path==='/token/revoke'){
-   const t=p.get('token')||'';if(OPAQUE.test(t)){const revoked=await this.admin.rpc('mcp_commander_oauth_revoke',{p_digest:digest(t),p_client:CLIENT});if(revoked.error){json(res,503,{error:'temporarily_unavailable'});return true;}}
+   const t=p.get('token')||'';if(OPAQUE.test(t)){const revoked=await this.admin.rpc('mcp_commander_oauth_revoke',{p_digest:digest(t),p_client:clientId});if(revoked.error){json(res,503,{error:'temporarily_unavailable'});return true;}}
    json(res,200,{});return true;
   }
   if(p.get('resource')!==this.resource||p.has('scope')&&!this.requestedScope(p.get('scope'))){json(res,400,{error:'invalid_target'});return true;}
   const access=random(),refresh=random();let r;
   if(p.get('grant_type')==='authorization_code'){
-   const code=p.get('code')||'',verifier=p.get('code_verifier')||'';
-   if(!OPAQUE.test(code)||!VERIFIER.test(verifier)||p.get('redirect_uri')!==REDIRECT){json(res,400,{error:'invalid_grant'});return true;}
-   r=await this.admin.rpc('mcp_commander_oauth_exchange',{p_code_digest:digest(code),p_challenge:challenge(verifier),p_client:CLIENT,p_resource:this.resource,p_redirect:REDIRECT,p_access_digest:digest(access),p_refresh_digest:digest(refresh)});
+   const code=p.get('code')||'',verifier=p.get('code_verifier')||'',redirectUri=p.get('redirect_uri')||'';
+   if(!OPAQUE.test(code)||!VERIFIER.test(verifier)||!isRedirectUri(redirectUri)){json(res,400,{error:'invalid_grant'});return true;}
+   r=await this.admin.rpc('mcp_commander_oauth_exchange',{p_code_digest:digest(code),p_challenge:challenge(verifier),p_client:clientId,p_resource:this.resource,p_redirect:redirectUri,p_access_digest:digest(access),p_refresh_digest:digest(refresh)});
   }else if(p.get('grant_type')==='refresh_token'){
    const t=p.get('refresh_token')||'';if(!OPAQUE.test(t)){json(res,400,{error:'invalid_grant'});return true;}
    const requested=this.requestedScope(p.get('scope'));
-   const refreshArgs={p_refresh_digest:digest(t),p_client:CLIENT,p_resource:this.resource,p_scope:requested||SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)};
+   const refreshArgs={p_refresh_digest:digest(t),p_client:clientId,p_resource:this.resource,p_scope:requested||SCOPE,p_access_digest:digest(access),p_new_refresh_digest:digest(refresh)};
    r=await this.admin.rpc('mcp_commander_oauth_refresh',refreshArgs);
    if(!requested&&this.options.exactToolsets&&!r.error&&r.data===null)r=await this.admin.rpc('mcp_commander_oauth_refresh',{...refreshArgs,p_scope:'mcp.tools'});
   }else{json(res,400,{error:'unsupported_grant_type'});return true;}

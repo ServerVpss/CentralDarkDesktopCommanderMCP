@@ -3,7 +3,7 @@
 begin;
 do $guard$
 begin
- if md5(pg_get_functiondef('public.mcp_commander_toolset_prepare(uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,jsonb)'::regprocedure)) is distinct from '2ba0ed7e8d53851741c12b5b54f828cc'
+ if coalesce(md5(pg_get_functiondef('public.mcp_commander_toolset_prepare(uuid,uuid,uuid,uuid,uuid,text,text,text,text,text,text,jsonb)'::regprocedure)),'') not in ('2ba0ed7e8d53851741c12b5b54f828cc','6ad486758a0cf93e1847e81428acca5e')
  or md5(pg_get_functiondef('public.mcp_commander_tool_preflight(text,uuid)'::regprocedure)) is distinct from 'ed964ce157bad2f6ae3b7fc1ef6286fb'
  or md5(pg_get_functiondef('public.mcp_commander_tool_decide(text,uuid,text,text,boolean,boolean,boolean)'::regprocedure)) is distinct from '5cdb1eb45874c3e77f536c764c8ba6a8'
  or md5(pg_get_functiondef('public.mcp_commander_tool_claim(text,uuid,text,text)'::regprocedure)) is distinct from '0026215385608eb62c1af07609e72acd'
