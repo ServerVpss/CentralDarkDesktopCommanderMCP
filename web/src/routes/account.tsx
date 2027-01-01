@@ -80,6 +80,7 @@ function Devices({ user }: { user: User }) {
   const [adding, setAdding] = React.useState(false);
   const [devices, setDevices] = React.useState<AccountDevice[] | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [refreshing, setRefreshing] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const generation = React.useRef(0);
   const [pendingRevoke, setPendingRevoke] = React.useState<{ownerId:string; deviceId?:string; label:string; ids:string[]}|null>(null);
@@ -89,7 +90,7 @@ function Devices({ user }: { user: User }) {
   const revokeInFlight = React.useRef(false);
   const refresh = React.useCallback(async (successNotice = "") => {
     const id = ++generation.current;
-    setBusy(true); setNotice(""); setDevices(null);
+    setBusy(true); setRefreshing(true); setNotice("");
     try {
       const data = await accountGateway(user.id, "/device/account/devices");
       if (!Array.isArray(data.devices) || !data.devices.every((d: AccountDevice) =>
@@ -97,8 +98,8 @@ function Devices({ user }: { user: User }) {
         ["online", "offline", "unknown"].includes(d.status))) throw new Error("INVALID_RESPONSE");
       if (id === generation.current) { setDevices(data.devices); setNotice(successNotice); }
     } catch (error) {
-      if (id === generation.current) setNotice("Dispositivos: " + gatewayError(error));
-    } finally { if (id === generation.current) setBusy(false); }
+      if (id === generation.current) { setDevices(null); setNotice("Dispositivos: " + gatewayError(error)); }
+    } finally { if (id === generation.current) { setRefreshing(false); setBusy(false); } }
   }, [user.id]);
   React.useEffect(() => { void refresh(); return () => { ++generation.current; }; }, [refresh]);
   const presence = devices === null ? null : accountDevicePresence(devices);
@@ -140,9 +141,9 @@ function Devices({ user }: { user: User }) {
         <AccountButton onClick={() => setAdding(false)}>Fechar</AccountButton>
       </div>}
     <Card className="cd-account-device-panel">
-      <div className="cd-account-device-heading"><h2 ref={devicesHeading} tabIndex={-1}>Seus dispositivos</h2><div className="cd-account-device-controls"><AccountButton className="cd-account-device-refresh" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} data-refreshing={busy && devices === null} aria-hidden="true"/> Atualizar</AccountButton><AccountButton className="cd-account-device-danger" disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
+      <div className="cd-account-device-heading"><h2 ref={devicesHeading} tabIndex={-1}>Seus dispositivos</h2><div className="cd-account-device-controls"><AccountButton className="cd-account-device-refresh" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} data-refreshing={refreshing} aria-hidden="true"/> Atualizar</AccountButton><AccountButton className="cd-account-device-danger" disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
-      {presence && <p role="status" className="cd-account-device-summary">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
+      {presence && <p role="status" className="cd-account-device-summary">{refreshing && "Atualizando… Últimos dados verificados · "}Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
       {devices === null ? <p className="cd-account-muted">{busy ? "Consultando servidor…" : "Estado desconhecido (UNKNOWN). Nenhum dispositivo foi presumido offline."}</p>
       : devices.length === 0 ? <div className="cd-account-empty"><Monitor size={27}/><h3>Nenhum dispositivo vinculado</h3><p>Adicione um dispositivo para começar.</p></div>
       : presence!.devices.map(device => <div className="cd-account-device-row" key={device.device_id}>
@@ -308,29 +309,38 @@ export default function Account() {
     return () => { active = false; };
   }, [state, user?.id]);
   const generation = React.useRef(0);
+  const sessionOwner = React.useRef<string | null>(null);
   const verify = React.useCallback(async () => {
     const id=++generation.current;
     setState("loading"); setError("");
     try {
       const {data: session,error: sessionError}=await supabase.auth.getSession();
       if(id!==generation.current) return;
-      if(sessionError) {setUser(null);setState("error");return;}
-      if(!session.session) {setUser(null);setState("signed-out");return;}
+      if(sessionError) {sessionOwner.current=null;setUser(null);setState("error");return;}
+      if(!session.session) {sessionOwner.current=null;setUser(null);setState("signed-out");return;}
+      sessionOwner.current=session.session.user.id;
       const {data,error: authError}=await supabase.auth.getUser();
       if(id!==generation.current) return;
-      if(authError || !data.user) {setUser(null);setState("error");return;}
+      if(authError || !data.user || data.user.id!==session.session.user.id) {sessionOwner.current=null;setUser(null);setState("error");return;}
       setUser(data.user);setState("ready");
-    } catch { if(id===generation.current) {setUser(null);setState("error");} }
+    } catch { if(id===generation.current) {sessionOwner.current=null;setUser(null);setState("error");} }
   },[]);
   React.useEffect(()=>{
     document.documentElement.lang="pt-BR";
     void verify();
+    let reverifyTimer: number | undefined;
     const {data}=supabase.auth.onAuthStateChange((event,session)=>{
       if(event==="SIGNED_OUT" || (event==="INITIAL_SESSION" && !session)){
+        window.clearTimeout(reverifyTimer);sessionOwner.current=null;
         ++generation.current;setUser(null);setState("signed-out");
+      } else if ((event==="SIGNED_IN" || event==="TOKEN_REFRESHED") && session && sessionOwner.current && session.user.id!==sessionOwner.current) {
+        sessionOwner.current=session.user.id;
+        ++generation.current;setUser(null);setState("loading");
+        window.clearTimeout(reverifyTimer);
+        reverifyTimer=window.setTimeout(()=>{reverifyTimer=undefined;void verify();},0);
       }
     });
-    return ()=>{++generation.current;data.subscription.unsubscribe();};
+    return ()=>{++generation.current;window.clearTimeout(reverifyTimer);data.subscription.unsubscribe();};
   },[verify]);
   React.useEffect(()=>{
     const change=()=>{setSection(currentSection());setNavOpen(false);};

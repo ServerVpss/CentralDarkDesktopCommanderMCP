@@ -166,8 +166,8 @@
 .cd-text-shimmer { --text-shimmer-base:#777780; --text-shimmer-shine:#ffffff; width:max-content; max-width:100%; }
 .cd-account[data-appearance="light"] .cd-text-shimmer { --text-shimmer-base:#85858d; --text-shimmer-shine:#25252b; }
 @supports (background-clip:text) or (-webkit-background-clip:text) {
-  .cd-text-shimmer { background:linear-gradient(105deg,var(--text-shimmer-base) 38%,var(--text-shimmer-shine) 49%,var(--text-shimmer-base) 60%); background-size:250% 100%; background-clip:text; -webkit-background-clip:text; background-position:-100% 0; animation:cd-text-shimmer 2.6s linear infinite; }
-  @keyframes cd-text-shimmer { from { color:transparent; -webkit-text-fill-color:transparent; background-position:150% 0; } to { color:transparent; -webkit-text-fill-color:transparent; background-position:-100% 0; } }
+  .cd-text-shimmer { background:linear-gradient(105deg,var(--text-shimmer-base) 38%,var(--text-shimmer-shine) 49%,var(--text-shimmer-base) 60%); background-size:5em 100%; background-repeat:repeat-x; background-clip:text; -webkit-background-clip:text; background-position:0 0; animation:cd-text-shimmer 2.6s linear infinite; }
+  @keyframes cd-text-shimmer { from { color:transparent; -webkit-text-fill-color:transparent; background-position:0 0; } to { color:transparent; -webkit-text-fill-color:transparent; background-position:-5em 0; } }
   @media (prefers-reduced-motion:reduce) { .cd-text-shimmer { animation:none; background-position:50% 0; } }
 }
 .cd-account-back { display:flex; align-items:center; gap:8px; border-top:1px solid var(--border); padding:14px 7px 0; color:var(--muted-foreground); font-size:12px; text-decoration:none; }
