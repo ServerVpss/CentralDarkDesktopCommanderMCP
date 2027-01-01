@@ -8,6 +8,7 @@ import Callback from "./routes/auth.callback";
 import Reset from "./routes/reset-password";
 import { configReady, supabase } from "./integrations/supabase/client";
 import "./styles.css";
+import { installBuildLiveReload } from "./lib/live-reload";
 function Home() {
   const [signedIn, setSignedIn] = React.useState(false);
   React.useEffect(() => {
@@ -32,3 +33,4 @@ function App() {
   }
 }
 createRoot(document.getElementById("root")!).render(<App />);
+installBuildLiveReload();

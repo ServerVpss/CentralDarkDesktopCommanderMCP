@@ -82,7 +82,12 @@ function Devices({ user }: { user: User }) {
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const generation = React.useRef(0);
-  const refresh = React.useCallback(async () => {
+  const [pendingRevoke, setPendingRevoke] = React.useState<{ownerId:string; deviceId?:string; label:string; ids:string[]}|null>(null);
+  const revokeDialog = React.useRef<HTMLDialogElement>(null);
+  const cancelRevokeButton = React.useRef<HTMLButtonElement>(null);
+  const devicesHeading = React.useRef<HTMLHeadingElement>(null);
+  const revokeInFlight = React.useRef(false);
+  const refresh = React.useCallback(async (successNotice = "") => {
     const id = ++generation.current;
     setBusy(true); setNotice(""); setDevices(null);
     try {
@@ -90,24 +95,41 @@ function Devices({ user }: { user: User }) {
       if (!Array.isArray(data.devices) || !data.devices.every((d: AccountDevice) =>
         typeof d?.device_id === "string" && typeof d.device_name === "string" &&
         ["online", "offline", "unknown"].includes(d.status))) throw new Error("INVALID_RESPONSE");
-      if (id === generation.current) setDevices(data.devices);
+      if (id === generation.current) { setDevices(data.devices); setNotice(successNotice); }
     } catch (error) {
       if (id === generation.current) setNotice("Dispositivos: " + gatewayError(error));
     } finally { if (id === generation.current) setBusy(false); }
   }, [user.id]);
   React.useEffect(() => { void refresh(); return () => { ++generation.current; }; }, [refresh]);
   const presence = devices === null ? null : accountDevicePresence(devices);
-  const revoke = async (device?: AccountDevice) => {
-    if (busy || !devices?.length) return;
-    if (!window.confirm(device ? "Revogar o acesso e remover o registro deste dispositivo?" : "Revogar o acesso de todos os dispositivos vinculados à sua conta?")) return;
-    setBusy(true); setNotice("");
+  const closeRevoke = () => {
+    setPendingRevoke(null);
+    if (revokeDialog.current?.open) revokeDialog.current.close();
+  };
+  React.useEffect(() => {
+    if (!pendingRevoke) return;
+    const dialog = revokeDialog.current;
+    if (dialog && !dialog.open) { dialog.showModal(); cancelRevokeButton.current?.focus(); }
+  }, [pendingRevoke]);
+  const requestRevoke = (device?: AccountDevice) => {
+    if (busy || revokeInFlight.current || !presence?.devices.length) return;
+    setPendingRevoke({ownerId:user.id, deviceId:device?.device_id, label:device?presence.labelFor(device):"", ids:presence.devices.map(item=>item.device_id).sort()});
+  };
+  const confirmRevoke = async () => {
+    if (busy || revokeInFlight.current || !pendingRevoke) return;
+    const target = pendingRevoke;
+    const currentIds = presence?.devices.map(item=>item.device_id).sort() ?? [];
+    if(target.ownerId!==user.id || !currentIds.length || (target.deviceId ? !currentIds.includes(target.deviceId) : JSON.stringify(currentIds)!==JSON.stringify(target.ids))) {
+      closeRevoke(); setNotice("Lista de vínculos alterada. Atualize antes de confirmar."); return;
+    }
+    revokeInFlight.current=true; closeRevoke(); setBusy(true); setNotice("");
     const id = ++generation.current;
     try {
-      await accountGateway(user.id, "/device/account/devices/revoke", device ? { device_id: device.device_id } : { all: true });
-      if (id === generation.current) await refresh();
+      await accountGateway(user.id, "/device/account/devices/revoke", target.deviceId ? { device_id: target.deviceId } : { all: true });
+      if (id === generation.current) { await refresh(target.deviceId?"Acesso revogado e registro removido.":"Acesso revogado e registros removidos."); devicesHeading.current?.focus(); }
     } catch (error) {
       if (id === generation.current) { setDevices(null); setNotice("Revogação não confirmada: " + gatewayError(error) + ". Atualize antes de repetir."); setBusy(false); }
-    }
+    } finally { revokeInFlight.current=false; }
   };
   return <>
     <Card>
@@ -118,7 +140,7 @@ function Devices({ user }: { user: User }) {
         <p>Para reconectar, inicie um novo pareamento no dispositivo. O registro anterior não será revogado automaticamente. O pareamento não substitui a autorização de execução remota.</p>
         <AccountButton onClick={() => setAdding(false)}>Fechar</AccountButton>
       </div>}
-      <div className="cd-account-card-heading mt-4"><h3>Dispositivos da conta</h3><div className="flex flex-wrap gap-2"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton disabled={busy || !devices?.length} onClick={() => void revoke()}>Revogar todos</AccountButton></div></div>
+      <div className="cd-account-card-heading mt-4"><h3 ref={devicesHeading} tabIndex={-1}>Dispositivos da conta</h3><div className="flex flex-wrap gap-2"><AccountButton disabled={busy} onClick={() => void refresh()}><RefreshCw size={15}/> Atualizar</AccountButton><AccountButton disabled={busy || !devices?.length} onClick={() => requestRevoke()}>Revogar todos</AccountButton></div></div>
       {notice && <p role="status" className="cd-account-muted">{notice}</p>}
       {presence && <p role="status" className="cd-account-muted text-sm">Vínculos: {presence.total} · Online: {presence.online} · Offline: {presence.offline} · Desconhecidos: {presence.unknown}</p>}
       {devices === null ? <p className="cd-account-muted">{busy ? "Consultando servidor…" : "Estado desconhecido (UNKNOWN). Nenhum dispositivo foi presumido offline."}</p>
@@ -127,9 +149,17 @@ function Devices({ user }: { user: User }) {
         <div className="min-w-0"><strong className="break-all">{presence!.labelFor(device)}</strong><p className="cd-account-muted text-sm">{device.last_heartbeat && Number.isFinite(Date.parse(device.last_heartbeat)) ? "Última conexão: " + new Date(device.last_heartbeat).toLocaleString("pt-BR") : "Última conexão não comprovada"}</p></div>
         <div className="flex flex-wrap items-center gap-2"><span className={device.status === "online" ? "text-emerald-400" : "cd-account-muted"}>{device.status === "online" ? "Online" : device.status === "offline" ? "Offline" : "Desconhecido"}</span>
         {device.status !== "online" && <AccountButton disabled={busy} onClick={() => setAdding(true)}>Reconectar</AccountButton>}
-        <AccountButton disabled={busy} onClick={() => void revoke(device)}>{device.status === "online" ? "Revogar" : "Remover"}</AccountButton></div>
+        <AccountButton disabled={busy} onClick={() => requestRevoke(device)}>{device.status === "online" ? "Revogar" : "Remover"}</AccountButton></div>
       </div>)}
     </Card>
+    <dialog ref={revokeDialog} data-centraldark-pending-action={busy?"true":undefined} className="cd-account-dialog cd-account-card" aria-labelledby="cd-revoke-title" aria-describedby="cd-revoke-description" onCancel={event=>{event.preventDefault();closeRevoke();}} onClose={()=>setPendingRevoke(null)}>
+      {pendingRevoke&&<>
+        <div className="cd-account-dialog-symbol" aria-hidden="true"><ShieldCheck size={24}/></div>
+        <h2 id="cd-revoke-title">{pendingRevoke.deviceId?"Revogar acesso?":"Revogar todos os vínculos?"}</h2>
+        <p id="cd-revoke-description">{pendingRevoke.deviceId?<>O acesso remoto de <strong className="break-all">{pendingRevoke.label}</strong> será revogado e o registro removido. Para reconectar, será necessário um novo pareamento.</>:<>O acesso remoto de <strong>{pendingRevoke.ids.length} {pendingRevoke.ids.length===1?"dispositivo":"dispositivos"}</strong> será revogado e os registros removidos. Cada dispositivo precisará de um novo pareamento.</>}</p>
+        <div className="cd-account-dialog-actions"><Button ref={cancelRevokeButton} type="button" variant="outline" className="cd-account-btn cd-account-btn-outline" onClick={closeRevoke}>Cancelar</Button><Button type="button" variant="destructive" className="cd-account-btn" disabled={busy} onClick={()=>void confirmRevoke()}>{pendingRevoke.deviceId?"Revogar e remover":"Revogar todos"}</Button></div>
+      </>}
+    </dialog>
     <Card><div className="cd-account-card-heading"><div><h2>Onde você usa</h2><p>Conecte seus clientes ao mesmo endpoint MCP CentralDark.</p></div></div>
       {[
         ["ChatGPT","openai","Conecte o MCP CentralDark no ChatGPT."],
