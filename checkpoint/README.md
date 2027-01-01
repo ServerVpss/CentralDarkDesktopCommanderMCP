@@ -1008,3 +1008,49 @@ FIXED_POINT: "SIM para fonte e teste do menu; PENDENTE para release assinado, pu
 
 **#OBSERVACOES#:** somente documentação, sem deploy e sem alteração de serviços.
 
+---
+
+## RASTRO !MCCC — RDC de terceiros desligado intencionalmente na VPS (01/01/2027)
+
+Ordem explícita do CHEFE: desativar e encerrar o serviço RDC da Contabo pela Casa via SSH. OFFLINE intencional confirmado; não religar automaticamente nem interpretar a decisão humana como regressão do Commander próprio.
+
+```yaml
+MISSION_ID: CD-PRODUCT-BOUNDARY-20261219
+CHECKPOINT_ID: checkpoint/README.md
+DELTA_ID: C13-RDC-VPS-INTENTIONAL-OFFLINE-20270101
+FINDING_ID: THIRD-PARTY-RDC-VPS-AUTHORIZED-OFFLINE
+DATA_ISO: 2027-01-01T08:23:02Z
+AGENTE: ChatGPT
+OWNER: ServerVpss/CentralDarkDesktopCommanderMCP
+REPO: ServerVpss/CentralDarkDesktopCommanderMCP
+BRANCH: main
+MAIN_SHA: 7f7d41ab583fb505322cfe5f658c6426147600f1
+HEAD_SHA: "NAO_REVALIDADO: checkout VPS não alterado nesta ação"
+BLOB_SHA: "NAO_APLICAVEL: operação de serviço, sem edição de arquivo-fonte"
+ARQUIVO: /etc/systemd/system/desktop-commander-remote.service
+LINHA: "NAO_APLICAVEL: unit systemd inteira como alvo operacional"
+DESCOBERTA: "RDC de terceiros ativo e enabled, PID 717; comando rdc resolve para /usr/local/bin/rdc-manager.sh."
+HIPOTESE: "Encerrar e desabilitar apenas a unit identificada preserva a rota SSH e o serviço próprio."
+CAUSA: "Decisão humana de desligamento intencional, não falha espontânea."
+BASELINE_T0: "Contabo vmi3790535, desktop-commander-remote.service active/running/enabled, MainPID=717."
+MENOR_DELTA: "systemctl disable, pedido de stop e SIGKILL restrito à unit; reset-failed após confirmar PID zero e disabled. Nenhuma remoção de arquivos, alteração de credenciais ou desligamento do RDC da Casa."
+TESTE: "Conferência da identidade do host e FragmentPath antes da ação; leitura posterior MainPID=0, original PID 717 ausente, inactive/dead/disabled."
+RESULTADO_T1: "RDC VPS OFFLINE intencional; inicialização automática desabilitada; Commander próprio centraldark_commandermcp 1/1 e publicador web active."
+CONTRAPROVA: "SSH separado pela Casa, PID 31740, exit 0 às 08:23:02 UTC; estado inactive/dead/disabled, MainPID=0. Disponibilidade de réplicas não comprova execução das ferramentas próprias."
+EVIDENCIA_SHA256: 4773c338e297ba8e2c59520ab17436b8851608e10c69a4282a6c48ef106d0613
+RECIBO: "RDC Casa/SSH PID 34448: disable e stop, SIGKILL reportou erro de processos auxiliares; PID 37604: MainPID=0, original ausente, failed/result=signal; PID 35268: reset-failed e estado correto, erro residual CR no transporte ao final; PID 31740: consulta independente do estado, SSH_EXIT=0. Hash do recibo canônico derivado das leituras reais, abaixo."
+STATUS: "OFFLINE_INTENCIONAL_CONFIRMADO / DESATIVADO"
+DEPENDENCIAS: "SSH Casa preservado; Commander próprio 1/1 e publicador ativo; nenhuma nova autorização ou mudança de backend, banco ou Caddy."
+ULTIMO_PASS: "MainPID=0, inactive/dead, disabled, SSH_EXIT=0."
+NEXT_CURSOR: "Manter RDC de terceiros da VPS desligado até nova autorização do CHEFE. Validar as ferramentas do MCP próprio separadamente, sem confundir réplicas com prova funcional."
+FIXED_POINT: "SIM para desligamento autorizado desta unit; não declara conclusão das outras missões."
+```
+
+**Recibo canônico (SHA-256 acima):**
+
+```json
+{"active":"inactive","commander_replicas":"1/1","host":"vmi3790535","main_pid":0,"original_pid_absent":717,"rdc_unit":"desktop-commander-remote.service","ssh_exit":0,"substate":"dead","unit_file_state":"disabled","utc":"2027-01-01T08:23:02Z","web_watcher":"active"}
+```
+
+**#OBSERVACOES#:** owner Commander; doc_ref checkpoint/README.md; UTC 2027-01-01T08:23:02Z; escopo RDC de terceiros na Contabo; desligamento intencional comprovado por SSH; arquivos e configuração do produto próprio preservados. Não reativar a unit por rotina de recuperação.
+
