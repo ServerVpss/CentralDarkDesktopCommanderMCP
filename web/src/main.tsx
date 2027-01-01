@@ -4,6 +4,7 @@ import Auth from "./routes/auth";
 import Account from "./routes/account";
 import Landing from "./routes/landing";
 import Consent from "./routes/mcp-autorizar";
+import HeadlessConsent from "./routes/mcp-autorizar-headless";
 import Callback from "./routes/auth.callback";
 import Reset from "./routes/reset-password";
 import { configReady, supabase } from "./integrations/supabase/client";
@@ -27,7 +28,7 @@ function App() {
     case "/auth": return <Auth />;
     case "/auth/callback": return <Callback />;
     case "/reset-password": return <Reset />;
-    case "/mcp-autorizar": return <Consent />;
+    case "/mcp-autorizar": return new URLSearchParams(window.location.search).has("headless_pair") ? <HeadlessConsent /> : <Consent />;
     case "/": return <Home />;
     default: return <main className="grid min-h-dvh place-items-center"><a className="text-gold" href="/">Página não encontrada. Voltar.</a></main>;
   }

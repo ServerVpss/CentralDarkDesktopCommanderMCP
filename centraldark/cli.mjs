@@ -8,6 +8,8 @@ const help = `CentralDark Desktop Commander MCP
 Uso:
   desktop-commander remote --check   Verificar configuração remota
   desktop-commander remote --pair-test  Confirmar pareamento e revogar sessão de teste
+  desktop-commander remote --enroll  Autorizar um dispositivo Linux no terminal e confirmar a sessão
+  desktop-commander remote --resume  Reusar uma sessão Linux existente em segundo plano
   desktop-commander remote --notepad-inventory  Observar janelas locais sem alterá-las
   desktop-commander remote --notepad-policy allow|deny  Gravar política local do Notepad uma vez (cliente parado)
   desktop-commander remote --help    Exibir esta ajuda
@@ -45,7 +47,8 @@ if (!args.length || args.length === 1 && ["--help", "-h"].includes(args[0]) ||
     const msg=error instanceof Error && !["TypeError","SyntaxError","TimeoutError","AbortError"].includes(error.name) ? error.message : "Comunicação interrompida. Uma sessão de teste emitida expira em até cinco minutos.";
     console.error("PENDENTE: "+msg);process.exitCode=1;
   }
-} else if (args.length === 1 && args[0] === "remote") {
+} else if (args[0] === "remote" && (args.length === 1 ||
+    (process.platform === "linux" && args.length === 2 && ["--enroll","--resume"].includes(args[1])))) {
   // Reutiliza a rotação e o mascaramento upstream, sem interceptar mensagens
   // de pareamento (que podem conter código ou endereço de consentimento).
   let deviceLog;
@@ -77,12 +80,14 @@ if (!args.length || args.length === 1 && ["--help", "-h"].includes(args[0]) ||
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   try {
-    await connectDevice({ signal: controller.signal, runEngineOnce: true, event });
+    const enroll = args[1] === "--enroll";
+    await connectDevice({ signal: controller.signal, runEngineOnce:!enroll, event, headless:process.platform === "linux",
+      ...(enroll ? {maxHeartbeats:1} : {}), allowPairing:args[1] !== "--resume" });
   } catch (error) {
     if (!controller.signal.aborted) {
       const msg = error instanceof Error && !["TypeError","SyntaxError","TimeoutError","AbortError"].includes(error.name) ? error.message : "Não foi possível conectar o dispositivo.";
       console.error("PENDENTE: " + msg);
-      process.exitCode = 1;
+      process.exitCode = error?.code === "PAIRING_REQUIRED" ? 78 : 1;
     }
   } finally {
     process.off("SIGINT", stop);
@@ -92,7 +97,7 @@ if (!args.length || args.length === 1 && ["--help", "-h"].includes(args[0]) ||
 } else if (args[0] === "remote" && args.length === 2 && args[1] === "--check") {
   try {
     console.log("CentralDark: verificando " + SERVER_ORIGIN);
-    const info = await checkRemoteConfig();
+    const info = await checkRemoteConfig(undefined, process.platform === "linux" ? {mode:"headless"} : undefined);
     console.log("Configuração confirmada: " + info.supabaseUrl);
     console.log("Execute remote para conectar este dispositivo com heartbeat.");
   } catch (error) {
