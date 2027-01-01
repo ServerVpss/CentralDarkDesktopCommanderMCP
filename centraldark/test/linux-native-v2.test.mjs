@@ -150,11 +150,17 @@ test("v2 accepts a non-ChatGPT CIMD client toolset without widening local policy
   try{
     const sessionFile=join(dir,"session.json"),clientId="https://opencode.ai/oauth/opencode/client.json";
     const ctx=await fixture(mockedEngine(),sessionFile,null,clientId);
+    const identity=inheritedLinuxIdentity();
+    const expected=names.filter(name=>name!=="start_process"||identity.uid===0||identity.noNewPrivs===true);
+    const before=ctx.caps().exact_native.policies;
+    assert.deepEqual(before.map(p=>p.tool),expected);
     await ctx.poll();assert.equal(ctx.session().linux_exact_grants,undefined);
     ctx.grant();await ctx.poll();
     assert.equal(ctx.session().linux_exact_grants.length,1);
-    assert.equal(ctx.session().linux_exact_grants[0].client_id,clientId);
-    assert.equal(ctx.caps().exact_native.policies.length,5);
+    const grant=ctx.session().linux_exact_grants[0];
+    assert.equal(grant.client_id,clientId);
+    assert.deepEqual(grant.policies.map(p=>p.tool),expected);
+    assert.deepEqual(ctx.caps().exact_native.policies,before);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 

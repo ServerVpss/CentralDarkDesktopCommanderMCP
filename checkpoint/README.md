@@ -1561,3 +1561,40 @@ O merge preserva a selecao explicita de ferramentas e limites pelo proprietario,
 | secure-suite | `a533f8f606efcd5e7c45b944037091752640d82d2a78cbbbb0550deb850febc9` |
 
 Ensaio SQL: transacao revertida; leitura posterior confirmou o hash CIMD original e ausencia do helper de acesso continuo. Nao equivale a migracao aplicada. Testes de clientes externos usam fixtures; prova de login real permanece pendente. PR #8: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/pull/8.
+
+
+## RASTRO - 2027-01-01 - teste CIMD por identidade Linux
+
+```yaml
+MISSION_ID: "CD-COMMANDER-NATIVE-PERMISSIONS-20270101"
+CHECKPOINT_ID: "checkpoint/README.md"
+DELTA_ID: "cimd-native-ci-identity-test"
+FINDING_ID: "CI-53133325441-test-78"
+DATA_ISO: "2027-01-01T11:52:09.563087+00:00"
+AGENTE: "SOL / integrador autorizado"
+OWNER: "CentralDarkDesktopCommanderMCP"
+REPO: "ServerVpss/CentralDarkDesktopCommanderMCP"
+BRANCH: "main"
+MAIN_SHA: "e91c755d854209e059526da05648d4277933eb29"
+HEAD_SHA: "e91c755d854209e059526da05648d4277933eb29"
+BLOB_SHA: "90d4c12b83b69410346206b98a456e6947f9da34"
+ARQUIVO: "centraldark/test/linux-native-v2.test.mjs; checkpoint/README.md"
+LINHA: "148-166"
+DESCOBERTA: "CI test 78 esperava cinco ferramentas; runner nao-root publicou quatro."
+HIPOTESE: "Identidade herdada nao-root sem NNP deve excluir start_process."
+CAUSA: "Assert fixo de contagem ignorava a politica nativa ja existente."
+BASELINE_T0: "Integracao e91c755d; CI 152 pass, 1 fail, 3 skip; runtime anterior preservado."
+MENOR_DELTA: "Testar conjunto exato por identidade real, comparar capacidades antes/depois e grant; nenhum codigo de producao alterado."
+TESTE: "Root, nonroot e nonroot com NNP: 2/2 em cada ambiente, 6/6."
+RESULTADO_T1: "Teste corrigido e aprovado localmente."
+CONTRAPROVA: "Linux protege start_process para nao-root sem NNP; grant de cliente externo nao amplia politica."
+EVIDENCIA_SHA256: "PENDENTE: recibos RDC 23640 e 19944, sem hash de log novo."
+RECIBO: "CI 53133325441 job 164534517721; RDC 23640 e 19944."
+STATUS: "CORRECAO_TESTADA_LOCALMENTE"
+DEPENDENCIAS: "CI oficial e atualizacao assinada da instalacao existente."
+ULTIMO_PASS: "6/6 testes focais root/nonroot/NNP."
+NEXT_CURSOR: "Publicar MAIN, confirmar CI, atualizar runtime existente e provar MCP real."
+FIXED_POINT: false
+```
+
+CI anterior: https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/actions/runs/53133325441. Nenhuma regra do executor foi modificada.
