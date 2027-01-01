@@ -46,3 +46,131 @@ test("same-version staging retains the prior install until the new service is ac
   assert.match(installer, /previous-install/);
   assert.match(installer, /instalação e unidade anteriores foram restauradas/);
 });
+
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, symlinkSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { spawnSync } from "node:child_process";
+
+const quote=x=>"'"+x.replaceAll("'","'\\''")+"'";
+const runCommand=(file,args,options={})=>spawnSync(file,args,{encoding:"utf8",timeout:30000,...options});
+const canRun=process.platform==="linux"&&runCommand("sh",["-c","command -v script && command -v openssl && command -v tar && command -v sha256sum"]).status===0;
+function menuFixture(t){
+  const root=mkdtempSync(join(tmpdir(),"centraldark installer menu "));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const bin=join(root,"bin"),home=join(root,"home"),data=join(root,"data"),stateHome=join(root,"state"),config=join(root,"config"),releases=join(root,"releases");
+  for(const dir of [bin,home,data,stateHome,config,releases])mkdirSync(dir,{recursive:true});
+  const base=join(data,"centraldark","desktop-commander"),state=join(stateHome,"centraldark","desktop-commander-device.json"),unit=join(config,"systemd","user","centraldark-device-agent.service");
+  const log=join(root,"actions.log"),service=join(root,"service"),script=join(root,"install.sh");
+  writeFileSync(log,"");writeFileSync(service,"inactive");
+  const env={...process.env,HOME:home,XDG_DATA_HOME:data,XDG_STATE_HOME:stateHome,XDG_CONFIG_HOME:config,PATH:bin+":"+process.env.PATH,
+    TERM:"xterm",CD_TEST_LOG:log,CD_TEST_SERVICE:service,CD_TEST_RELEASES:releases,CD_TEST_AGENT_ACTIVE:"0",CD_TEST_LOCKED:"0",CD_TEST_RACE:"0"};
+  delete env.NO_COLOR;
+  function executable(name,body){const p=join(bin,name);writeFileSync(p,"#!/usr/bin/env bash\nset -eu\n"+body+"\n",{mode:0o755});return p}
+  const node=executable("node","exec "+quote(process.execPath)+' "$@"');
+  executable("id",`case "$1" in -u) echo 1001;; -un|-gn) echo fixture;; *) exit 1;; esac`);
+  executable("systemctl",`if [[ " $* " == *" is-active "* ]]; then v="$(cat "$CD_TEST_SERVICE")"; [[ " $* " == *" --quiet "* ]] || echo "$v"; [[ "$v" == active ]] && exit 0 || exit 3; fi
+if [[ " $* " == *" show-environment "* ]]; then exit 0; fi
+if [[ " $* " == *" show "* && " $* " == *" --property=MainPID "* ]]; then echo 12345; exit 0; fi
+echo "systemctl $*" >> "$CD_TEST_LOG"
+case " $* " in *" stop "*) echo inactive > "$CD_TEST_SERVICE";; *" start "*|*" enable "*) echo active > "$CD_TEST_SERVICE";; *" daemon-reload "*) :;; *) exit 90;; esac`);
+  executable("pgrep",`if [[ "$CD_TEST_AGENT_ACTIVE" == 1 || ( "$CD_TEST_RACE" == 1 && -n "$(grep -x npm "$CD_TEST_LOG" || true)" ) ]]; then echo 77777; exit 0; fi; exit 1`);
+  executable("curl",`url=""; out=""
+while (($#)); do case "$1" in https://*) url="$1";; -o) shift; out="$1";; esac; shift; done
+[[ "$url" == https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/download/v* && -n "$out" ]] || exit 91
+echo "curl" >> "$CD_TEST_LOG"; cp "$CD_TEST_RELEASES/\${url##*/}" "$out"`);
+  executable("npm",`echo npm >> "$CD_TEST_LOG"`);
+  const privateKey=join(root,"test-private.pem"),publicKey=join(root,"test-public.pem");
+  assert.equal(runCommand("openssl",["genpkey","-algorithm","RSA","-pkeyopt","rsa_keygen_bits:2048","-out",privateKey]).status,0);
+  assert.equal(runCommand("openssl",["pkey","-in",privateKey,"-pubout","-out",publicKey]).status,0);
+  const publicB64=readFileSync(publicKey).toString("base64");
+  function render(version){writeFileSync(script,installer.replace("@CENTRALDARK_RELEASE_VERSION@",version).replace("@CENTRALDARK_RELEASE_BASE@","https://github.com/ServerVpss/CentralDarkDesktopCommanderMCP/releases/download/v"+version).replace("@CENTRALDARK_TRUSTED_PUBLIC_KEY_B64@",publicB64));}
+  function bundle(version){
+    const src=join(root,"bundle-"+version,"centraldark-device");
+    mkdirSync(join(src,"centraldark"),{recursive:true});mkdirSync(join(src,"dist"));
+    writeFileSync(join(src,"centraldark","cli.mjs"),`import {appendFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
+import {dirname} from "node:path";
+const action=process.argv[3];appendFileSync(process.env.CD_TEST_LOG,"cli "+action+"\\n");
+if(action==="--enroll"){const file=process.env.CENTRALDARK_DEVICE_SESSION_FILE;if(existsSync(file))process.exit(92);mkdirSync(dirname(file),{recursive:true});writeFileSync(file,JSON.stringify({binding_mode:"persistent"}),{mode:0o600});}`);
+    writeFileSync(join(src,"centraldark","device-session.mjs"),`import {existsSync,readFileSync} from "node:fs";
+export function fileStorage(file){return {load:()=>existsSync(file)?JSON.parse(readFileSync(file,"utf8")):null,
+acquire:async()=>{if(process.env.CD_TEST_LOCKED==="1")throw Error("fixture locked");return async()=>{};}}}`);
+    writeFileSync(join(src,"dist","commander-tool-manifest.json"),"{}\n");
+    const archive="centraldark-linux-device-"+version+".tar.gz";
+    assert.equal(runCommand("tar",["-czf",join(releases,archive),"-C",dirname(src),"centraldark-device"]).status,0);
+    const checksum=runCommand("sha256sum",[archive],{cwd:releases});assert.equal(checksum.status,0);
+    writeFileSync(join(releases,archive+".sha256"),checksum.stdout);
+    assert.equal(runCommand("openssl",["dgst","-sha256","-sign",privateKey,"-out",join(releases,archive+".sha256.sig"),join(releases,archive+".sha256")]).status,0);
+  }
+  function run(args=[],extra={}){return runCommand("bash",[script,"--node",node,...args],{env:{...env,...extra},cwd:home,input:""})}
+  function pty(args=[],choice="",pipe=false,extra={}){
+    const argumentString=["--node",node,...args].map(quote).join(" ");
+    const cmd=pipe?"cat "+quote(script)+" | bash -s -- "+argumentString:"bash "+quote(script)+" "+argumentString;
+    return runCommand("script",["-qefc",cmd,"/dev/null"],{env:{...env,...extra},cwd:home,input:choice});
+  }
+  const actions=()=>readFileSync(log,"utf8"),clear=()=>writeFileSync(log,"");
+  return {root,base,state,unit,script,releases,service,env,render,bundle,run,pty,actions,clear};
+}
+
+test("unrendered help is readable from file and stdin; operations still fail closed", {skip:!canRun}, t=>{
+  const f=menuFixture(t);writeFileSync(f.script,installer);
+  const direct=f.run(["--help"]);assert.equal(direct.status,0);assert.match(direct.stdout,/--resume/);
+  const piped=runCommand("bash",["-s","--","--help"],{input:installer,env:f.env});assert.equal(piped.status,0);assert.match(piped.stdout,/CentralDark Desktop Commander MCP/);
+  const blocked=f.run();assert.equal(blocked.status,1);assert.match(blocked.stderr,/Instalador sem versão/);assert.equal(f.actions(),"");
+});
+
+test("signed clean install, native PTY menu, pipe/no-color/noninteractive and explicit update preserve session", {skip:!canRun}, t=>{
+  const f=menuFixture(t);f.render("1.2.3");f.bundle("1.2.3");
+  let r=f.run();assert.equal(r.status,1);assert.equal(f.actions(),"");assert.ok(!existsSync(f.state));
+  r=f.pty([],"\n");assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Agente ativo/);
+  assert.ok(existsSync(f.state)&&existsSync(f.unit));const saved=readFileSync(f.state);
+  assert.match(f.actions(),/cli --enroll/);assert.equal((f.actions().match(/^curl$/gm)||[]).length,3);f.clear();
+  r=f.pty([],"0\n");assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/CENTRALDARK  \/  DESKTOP COMMANDER MCP/);assert.match(r.stdout,/\x1b\[38;5;220m/);
+  assert.match(r.stdout,/PERSISTENTE/);assert.match(r.stdout,/Serviço: ATIVO/);
+  r=f.pty([],"0\n",true,{NO_COLOR:"1"});assert.equal(r.status,0,r.stdout+r.stderr);assert.match(r.stdout,/Escolha uma opção/);assert.doesNotMatch(r.stdout,/\x1b\[38;5;220m/);
+  r=f.run();assert.equal(r.status,0);assert.match(r.stdout,/Terminal não interativo/);assert.equal(f.actions(),"");assert.deepEqual(readFileSync(f.state),saved);
+  r=f.run(["--enroll"]);assert.equal(r.status,1);assert.match(r.stderr,/sessão local/);assert.equal(f.actions(),"");
+  r=f.run(["--resume"]);assert.equal(r.status,0);assert.match(r.stdout,/já ativo/);assert.equal(f.actions(),"");
+  r=f.run(["--update"]);assert.equal(r.status,0);assert.match(r.stdout,/já instalada/);assert.equal(f.actions(),"");
+  r=f.run(["--check"]);assert.equal(r.status,0);assert.equal(f.actions(),"cli --check\n");f.clear();
+  r=f.run(["--node","../bin/node","--check"]);assert.equal(r.status,0,r.stdout+r.stderr);assert.equal(f.actions(),"cli --check\n");f.clear();
+  assert.match(readFileSync(f.unit,"utf8"),/ExecStart="[^"]+ [^"]*" "[^"]+ [^"]*\/centraldark\/cli\.mjs" remote --resume/);
+  writeFileSync(f.service,"inactive");r=f.run(["--resume"],{CD_TEST_AGENT_ACTIVE:"1"});assert.equal(r.status,1);assert.match(r.stderr,/Outro agente CentralDark/);assert.equal(f.actions(),"");
+  r=f.run(["--resume"],{CD_TEST_LOCKED:"1"});assert.equal(r.status,1);assert.match(r.stderr,/Escritor da sessão/);assert.equal(f.actions(),"");
+  r=f.run(["--resume"]);assert.equal(r.status,0);assert.match(f.actions(),/systemctl --user start/);assert.deepEqual(readFileSync(f.state),saved);f.clear();
+  f.render("1.2.4");f.bundle("1.2.4");
+  r=f.run();assert.equal(r.status,0);assert.match(r.stdout,/1\.2\.3/);assert.equal(f.actions(),"");
+  const sig=join(f.releases,"centraldark-linux-device-1.2.4.tar.gz.sha256.sig"),validSig=readFileSync(sig);writeFileSync(sig,"invalid");
+  r=f.run(["--update"]);assert.equal(r.status,1);assert.match(r.stderr,/Assinatura do manifesto/);assert.doesNotMatch(f.actions(),/systemctl --user stop|^npm$/m);assert.deepEqual(readFileSync(f.state),saved);writeFileSync(sig,validSig);f.clear();
+  r=f.run(["--update"],{CD_TEST_RACE:"1"});assert.equal(r.status,1);assert.match(r.stderr,/Outro processo|Outro agente/);assert.doesNotMatch(f.actions(),/systemctl --user stop/);assert.deepEqual(readFileSync(f.state),saved);f.clear();
+  r=f.run(["--update"]);assert.equal(r.status,0,r.stdout+r.stderr);assert.match(f.actions(),/systemctl --user stop/);assert.doesNotMatch(f.actions(),/cli --enroll/);assert.deepEqual(readFileSync(f.state),saved);
+  assert.ok(existsSync(join(f.base,"1.2.3"))&&existsSync(join(f.base,"1.2.4")));
+});
+
+test("active candidate without stable unit and legacy session stop before download", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");mkdirSync(dirname(f.state),{recursive:true});
+  writeFileSync(f.state,'{"binding_mode":"persistent"}',{mode:0o600});const observed=readFileSync(f.state);
+  const r=f.pty([],"\n",false,{CD_TEST_AGENT_ACTIVE:"1"});
+  assert.equal(r.status,1,r.stdout+r.stderr);assert.match(r.stdout,/Outro agente CentralDark/);assert.equal(f.actions(),"");assert.deepEqual(readFileSync(f.state),observed);
+  const legacy=join(f.root,"home",".centraldark");mkdirSync(legacy);writeFileSync(join(legacy,"desktop-commander-device.json"),"fixture",{mode:0o600});
+  const denied=f.pty([],"\n");assert.equal(denied.status,1);assert.match(denied.stdout,/Sessão CentralDark anterior/);assert.equal(f.actions(),"");assert.deepEqual(readFileSync(f.state),observed);
+});
+
+test("real candidate process pattern recognizes relative and absolute paths, not RDC or check", {skip:!canRun},()=>{
+  const pattern=installer.match(/pgrep -u "\$RUN_USER" -f '([^']+)'/)[1];
+  for(const line of ["node centraldark/cli.mjs remote --resume","node ./centraldark/cli.mjs remote --resume","/usr/bin/node /tmp/candidate/centraldark/cli.mjs remote --resume","node /tmp/path with spaces/centraldark/cli.mjs remote","node centraldark/cli.mjs remote --enroll"]){
+    assert.equal(runCommand("grep",["-Eq",pattern],{input:line+"\n"}).status,0,line);
+  }
+  for(const line of ["node /opt/rdc/node_modules/@wonderwhy-er/desktop-commander/dist/index.js","node centraldark/cli.mjs remote --check","node other/cli.mjs remote --resume"]){
+    assert.equal(runCommand("grep",["-Eq",pattern],{input:line+"\n"}).status,1,line);
+  }
+});
+
+test("configured owner path is absolute and rejects a child symlink escape before mutation", {skip:!canRun},t=>{
+  const f=menuFixture(t);f.render("1.2.3");
+  const relative=f.run(["--status"],{XDG_DATA_HOME:"relative/data"});assert.equal(relative.status,1);assert.match(relative.stderr,/Caminho local inválido/);
+  const sibling=join(f.root,"outside");mkdirSync(sibling);
+  symlinkSync(sibling,join(f.root,"data","centraldark"));
+  const escaped=f.run(["--status"]);assert.equal(escaped.status,1);assert.match(escaped.stderr,/Caminho local inválido/);
+  assert.equal(f.actions(),"");assert.deepEqual(readdirSync(sibling),[]);
+});
