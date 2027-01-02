@@ -102,8 +102,12 @@ export function linuxHeadlessSnapshot(caps:unknown, sessionId:string, releasePin
  * digest. Never enable from the public caller, browser, or a static tool list. */
 export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,releasePin:string,now=Date.now,headlessPin?:string){
  if(!HEX.test(releasePin)&&(!headlessPin||!HEX.test(headlessPin)))return undefined;
+ // Approved Windows native-core-v1 release; same exact authorization contract, without optional PDF writing.
+ const corePin='8fa1acdbe03268749937a2bff39fc7c3004ad48ac7515fdfb8193d0a5b0eba35';
  const effectPin='90c10d20bcd14f98ca6bd7c934773b890f0e4e335bbe6d81bc72bd404475953e';
  const visualPin='f3b90cc1e2a73dd8029c8c4e9322ffca6fa6a404a5c4be1265b3bf4d54ea03ba',legacyPin='bd500c9619d2a0bd032981dbcac2b6efbfb744d177dd75d7edc9fa3dc3e81e2f';
+ const approvedWindowsPins=[legacyPin,visualPin,effectPin,corePin];
+ const acceptedWindowsPins=approvedWindowsPins.slice(0,approvedWindowsPins.indexOf(releasePin)+1);
  async function snapshot(c:Context):Promise<Snapshot|null>{
   if(!UUID.test(c.ownerId)||!UUID.test(c.deviceId)||!UUID.test(c.sessionId))return null;
   const columns='id,user_id,bound_session_id,status,last_seen,revoked_at,capabilities';
@@ -118,11 +122,12 @@ export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,re
   }
   if(caps.runtime!=='tauri-rust'||caps.motor_handshake_verified!==true||caps.tools_list_verified!==true||caps.queue_consumer_ready!==true)return null;
   const native=caps.exact_native;
-  if(!object(native)||native.protocol!=='centraldark-native-tools-v1'||(![legacyPin,visualPin,effectPin].includes(releasePin)||(native.motor_manifest_sha256!==releasePin&&!(releasePin===effectPin&&[visualPin,legacyPin].includes(String(native.motor_manifest_sha256)))&&!(releasePin===visualPin&&native.motor_manifest_sha256===legacyPin)))||native.channel_verified!==true||typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||native.native_session_id!==d.bound_session_id||!Array.isArray(native.policies)||native.policies.length<1||native.policies.length>(native.motor_manifest_sha256===effectPin?31:native.motor_manifest_sha256===visualPin?28:24)||!Array.isArray(native.proofs)||native.proofs.length>(native.motor_manifest_sha256===effectPin?248:native.motor_manifest_sha256===visualPin?224:192))return null;
+  if(!object(native)||native.protocol!=='centraldark-native-tools-v1'||(typeof native.motor_manifest_sha256!=='string'||!acceptedWindowsPins.includes(native.motor_manifest_sha256))||native.channel_verified!==true||typeof native.motor_incarnation!=='string'||!UUID.test(native.motor_incarnation)||native.native_session_id!==d.bound_session_id||!Array.isArray(native.policies)||native.policies.length<1||native.policies.length>(native.motor_manifest_sha256===corePin?30:native.motor_manifest_sha256===effectPin?31:native.motor_manifest_sha256===visualPin?28:24)||!Array.isArray(native.proofs)||native.proofs.length>(native.motor_manifest_sha256===corePin?240:native.motor_manifest_sha256===effectPin?248:native.motor_manifest_sha256===visualPin?224:192))return null;
   const policies=new Map<string,Policy>();
   for(const p of native.policies){if(!object(p)||typeof p.tool!=='string'||policies.has(p.tool)||!Array.isArray(p.authorized_roots)||!object(p.constraints))return null;
-   if(visualTools.has(p.tool)&&![visualPin,effectPin].includes(String(native.motor_manifest_sha256)))return null;
-   if(visualEffects.has(p.tool)&&native.motor_manifest_sha256!==effectPin)return null;
+   if(native.motor_manifest_sha256===corePin&&p.tool==='write_pdf')return null;
+   if(visualTools.has(p.tool)&&![visualPin,effectPin,corePin].includes(native.motor_manifest_sha256))return null;
+   if(visualEffects.has(p.tool)&&![effectPin,corePin].includes(native.motor_manifest_sha256))return null;
    const def=defs.get(p.tool);if(!def||p.schema_digest!==def.schemaDigest||p.guard!==def.guard)return null;
    // At present only the explicit native-machine boundary is proved. No claim of
    // a filesystem sandbox. Native config/policy hash must be validated again locally.
