@@ -16,6 +16,8 @@ const manifest=JSON.parse(readFileSync(new URL('./commander-tool-manifest.json',
 const defs=new Map<string,{schemaDigest:string;guard:string;effect:string}>(manifest.tools.filter((t:any)=>t.policy.remotePotential).map((t:any)=>[t.name,{schemaDigest:hash(canonical(t.inputSchema)),guard:t.policy.guard,effect:t.policy.effect}]));
 const visualTools=new Set(['list_monitors','list_windows','get_window_state','capture_window']);
 const visualEffects=new Set(['set_halo_state','move_agent_cursor','interact_with_window']);
+// A new consent may carry continuous file capabilities, never an old grant upgrade.
+const persistentFileTools=new Set(['create_directory','write_file','edit_block','move_file']);
 const integer=(v:unknown,min:number,max:number):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max;
 const windowReference=(v:unknown):v is string=>typeof v==='string'&&v.length<=2048&&/^[A-Za-z0-9_-]+\.[a-f0-9]{64}$/.test(v);
 /** Parent re-encodes only decoded pixels. Require that exact PNG envelope:
@@ -134,7 +136,9 @@ export function createNativeReadiness(admin:Pick<SupabaseClient,'from'|'rpc'>,re
    const signal=p.tool==='set_halo_state'||p.tool==='move_agent_cursor';
    const keys=signal?['access_boundary','native_policy_digest','confirmation_mode']:['access_boundary','native_policy_digest'];
    if(p.authorized_roots.length!==0||p.constraints.access_boundary!=='native_local_machine'||typeof p.constraints.native_policy_digest!=='string'||!HEX.test(p.constraints.native_policy_digest)||Object.keys(p.constraints).some(k=>!keys.includes(k))||(signal&&p.constraints.confirmation_mode!=='persistent_signal_v1'))return null;
-   policies.set(p.tool,{tool:p.tool,authorized_roots:[],constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest,...(signal?{confirmation_mode:'persistent_signal_v1'}:{})}});
+   const fileMode=p.persistent_file_mode;
+   if(fileMode!==undefined&&(fileMode!=='persistent_native_file_v1'||native.motor_manifest_sha256!==corePin||!persistentFileTools.has(p.tool)||def.effect!=='write'||signal))return null;
+   policies.set(p.tool,{tool:p.tool,authorized_roots:[],constraints:{access_boundary:'native_local_machine',native_policy_digest:p.constraints.native_policy_digest,...(signal?{confirmation_mode:'persistent_signal_v1'}:fileMode?{confirmation_mode:'persistent_native_file_v1'}:{})}});
   }
   return {policies,proofs:native.proofs};
  }
