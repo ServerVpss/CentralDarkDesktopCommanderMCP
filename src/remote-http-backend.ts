@@ -1,3 +1,4 @@
+import {CommanderObservability} from './commander-observability.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -140,6 +141,7 @@ export class RemoteHttpBackend {
     private readonly admin: SupabaseClient | null;
     private readonly resourceOAuth: CommanderResourceOAuth;
     private readonly publicMcp: PublicCommanderMcpTransport | null;
+    private readonly observability?:CommanderObservability;
     private readonly exactNativeEnabled:boolean;
     private readonly nativeReceiptV2Enabled:boolean;
     private readonly headlessPairingEnabled:boolean;
@@ -160,6 +162,7 @@ export class RemoteHttpBackend {
         this.admin = this.serviceRoleKey ? createClient(this.supabaseUrl, this.serviceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false },
         }) : null;
+        this.observability=this.admin?new CommanderObservability(this.admin):undefined;
         const releasePin=options.nativeMotorManifestSha256??process.env.CENTRALDARK_NATIVE_MOTOR_MANIFEST_SHA256;
         const pinnedNative=this.admin&&(releasePin||this.headlessReleasePin)?createNativeReadiness(this.admin,releasePin??'',this.now,this.headlessReleasePin):undefined;
         const explicit=!!options.exactReadiness&&!!options.exactToolsets;
@@ -173,6 +176,7 @@ export class RemoteHttpBackend {
         this.publicMcp = this.admin && this.publishableKey ? new PublicCommanderMcpTransport({
             authenticate: token => this.resourceOAuth.authenticate(token), queue: createSupabaseCommanderMcpQueue(this.admin,!!this.headlessReleasePin),
             resource: this.resourceOAuth.resource,
+            observability:this.observability,
             exactTools: exactEnabled ? new CommanderExactPublicTools({authenticate:token=>this.resourceOAuth.authenticate(token),...createSupabaseExactToolAdapter(this.admin,exactReadiness)}) : undefined,
             stepUpPolicies: exactEnabled&&exactToolsets ? async p=>{const set=await exactToolsets.resolvePolicySet({ownerId:p.ownerId,sessionId:p.sessionId,deviceId:p.deviceId,upstreamClientId:this.clientId});return set?.map(t=>({tool:t.tool,...(t.linuxProfile?{linuxProfile:t.linuxProfile}:{})}))??null;} : undefined,
         }) : null;
@@ -428,7 +432,7 @@ export class RemoteHttpBackend {
     private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
         this.prune();
         const url = new URL(req.url || '/', this.publicOrigin);
-        if (await handleNativeToolRoutes(req,res,url,this.admin,this.exactNativeEnabled,this.nativeReceiptV2Enabled)) return;
+        if (await handleNativeToolRoutes(req,res,url,this.admin,this.exactNativeEnabled,this.nativeReceiptV2Enabled,this.observability)) return;
         if (await this.resourceOAuth.handle(req, res, url)) return;
         if (url.pathname === '/api/mcp') {
             if (!this.publicMcp) return json(res, 503, { error: 'temporarily_unavailable' });
@@ -790,7 +794,17 @@ export class RemoteHttpBackend {
     }
 
     listen(port = Number(process.env.COMMANDERMCP_HTTP_PORT || 9100), host = process.env.COMMANDERMCP_HTTP_HOST || '127.0.0.1') {
-        const server = createServer((req, res) => { void this.handle(req, res).catch(() => { if (!res.headersSent) json(res, 500, { error: 'internal_error' }); else res.end(); }); });
+        const server = createServer((req, res) => {
+            const began=Date.now();
+            // Observe transport errors without retaining URL/query, headers, body or credentials.
+            let path='';try{path=new URL(req.url||'/',this.publicOrigin).pathname;}catch{/* invalid URL */}
+            const nativeExact=/^\/device\/(?:toolsets\/(?:pending|[^/]+\/(?:preflight|confirm))|calls\/(?:approvals|[^/]+\/(?:preflight|decide|claim|finish)))$/.test(path);
+            const routeStage=path==='/api/mcp'?'transport':path==='/device/heartbeat'?'heartbeat':path==='/device/token/refresh'?'refresh':/^\/device\/(?:pair|headless)\//.test(path)?'pairing':/^\/device\/calls\//.test(path)?'queue':null;
+            if(this.observability&&!nativeExact&&routeStage)res.once('finish',()=>{
+                if(res.statusCode>=400)void this.observability!.error('http_gateway',{stage:routeStage,code:'HTTP_'+res.statusCode,severity:res.statusCode>=500?'error':'warning'},null,null,null,res.statusCode,Date.now()-began);
+            });
+            void this.handle(req,res).catch(()=>{if(!res.headersSent)json(res,500,{error:'internal_error'});else res.end();});
+        });
         server.once('close', () => { void this.publicMcp?.close(); });
         return server.listen(port, host);
     }

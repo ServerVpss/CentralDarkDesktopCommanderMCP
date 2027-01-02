@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
+import {CommanderObservability,traceId} from './commander-observability.js';
 import {CommanderExactPublicTools,publicExactDescriptor} from './commander-exact-public-tools.js';
 import {linuxNativeProfileSchema,type LinuxNativeProfile} from './commander-remote-tool-policy-preflight.mjs';
 import {Server} from '@modelcontextprotocol/sdk/server/index.js';
@@ -22,7 +23,7 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 export type CommanderMcpPrincipal={ownerId:string;sessionId:string;clientId:string;resource:string;scopes:string[];grantId:string;expiresAt:number;deviceId:string};
 type Receipt={call_id:string;status:string;result:unknown};
 export type CommanderMcpQueue={deviceDeadline:(p:CommanderMcpPrincipal)=>Promise<number|null>;enqueueOnce:(p:CommanderMcpPrincipal,key:string,deadline:string)=>Promise<string|null>;result:(p:CommanderMcpPrincipal,id:string)=>Promise<Receipt|null>};
-type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools;stepUpPolicies?:(p:CommanderMcpPrincipal)=>Promise<StepUpPolicy[]|null>};
+type Options={authenticate:(token:string)=>Promise<CommanderMcpPrincipal|null>;queue:CommanderMcpQueue;resource?:string;allowedHosts?:string[];allowedOrigins?:string[];exactTools?:CommanderExactPublicTools;observability?:CommanderObservability;stepUpPolicies?:(p:CommanderMcpPrincipal)=>Promise<StepUpPolicy[]|null>};
 type Session={p:CommanderMcpPrincipal;server:McpServer|Server;transport:StreamableHTTPServerTransport;id?:string;closed:boolean;active:Set<string>;aborters:Map<string,AbortController>;seen:number};
 const same=(a:CommanderMcpPrincipal,b:CommanderMcpPrincipal)=>a.ownerId===b.ownerId&&a.sessionId===b.sessionId&&a.clientId===b.clientId&&a.resource===b.resource&&a.grantId===b.grantId&&a.deviceId===b.deviceId&&a.scopes.length===b.scopes.length&&a.scopes.every((x,i)=>x===b.scopes[i]);
 const idKey=(id:unknown)=>typeof id==='string'&&id.length>0&&id.length<=128?'s:'+id:typeof id==='number'&&Number.isSafeInteger(id)?'n:'+id:null;
@@ -110,6 +111,12 @@ if(server instanceof Server){
   return {tools} as ListToolsResult;
  });
  server.setRequestHandler(CallToolRequestSchema,async(request,extra)=>{
+  const obs=this.options.observability;
+  const observedId=idKey(extra.requestId);
+  const trace=s.id&&observedId?traceId(s.id,s.p.grantId,observedId):randomUUID();
+  const started=Date.now(),tool=request.params.name;
+  const observed=obs?.attempt(s.p,tool,trace);
+  const run=async():Promise<CallToolResult>=>{
   const token=extra.authInfo?.token,id=idKey(extra.requestId);
   if(!token||!id||!s.id||s.closed||extra.signal.aborted)return {isError:true,content:[{type:'text',text:'Sessão inválida.'}]};
   if(!exact){
@@ -130,6 +137,9 @@ if(server instanceof Server){
   if(!http||http.signal.aborted)return {isError:true,content:[{type:'text',text:'Solicitação cancelada.'}]};
   const signal=AbortSignal.any([extra.signal,http.signal]);
   return await exactTools.call(token,s.p,s.id,id,request.params.name,request.params.arguments??{},signal) as CallToolResult;
+  };
+  try{const result=await run();if(obs)void observed?.then(()=>obs.finish(s.p,tool,trace,started,result)).catch(()=>{});return result;}
+  catch(e){if(obs)void observed?.then(()=>obs.finish(s.p,tool,trace,started,{isError:true,content:[{type:'text',text:'TOOL_HANDLER_EXCEPTION'}]})).catch(()=>{});throw e;}
  });
 }else server.registerTool(TOOL,{title:'Listar processos',description:'Consulta somente a lista de processos do dispositivo explicitamente autorizado.',inputSchema:z.object({}).strict(),annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},_meta:{securitySchemes:authDescriptor(SCOPE)}},legacyCall);
 ;try{await server.connect(transport);return s}catch{this.release(s);return null}}
