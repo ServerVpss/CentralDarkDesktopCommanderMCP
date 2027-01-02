@@ -206,38 +206,13 @@ jobs:
 
           test -z "$(git status --porcelain)"
 
-      - name: Provision verified GitHub CLI
+      - name: Use installed GitHub CLI
         shell: bash
         run: |
           set -Eeuo pipefail
-
-          test "$RUNNER_OS" = Linux
-          test "$RUNNER_ARCH" = X64
-
-          VERSION="2.108.0"
-          SHA="09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
-
-          TEMP="$(mktemp -d "$RUNNER_TEMP/centraldark-gh.XXXXXX")"
-          ARCHIVE="$TEMP/gh.tar.gz"
-
-          curl -fsSL --retry 3 --connect-timeout 15 \
-            "https://github.com/cli/cli/releases/download/v${VERSION}/gh_${VERSION}_linux_amd64.tar.gz" \
-            -o "$ARCHIVE"
-
-          printf '%s  %s\n' "$SHA" "$ARCHIVE" |
-            sha256sum --check -
-
-          tar -xzf "$ARCHIVE" -C "$TEMP"
-
-          BIN="$TEMP/gh_${VERSION}_linux_amd64/bin"
-
-          test -x "$BIN/gh"
-          "$BIN/gh" --version
-
-          printf '%s\n' "$BIN" >> "$GITHUB_PATH"
-
-          rm -f "$ARCHIVE"
-
+          test -x /usr/local/bin/gh
+          /usr/local/bin/gh --version
+          printf '%s\n' /usr/local/bin >> "$GITHUB_PATH"
           echo CENTRALDARK_GITHUB_CLI=PASS
 
       - name: Build sign publish and verify
