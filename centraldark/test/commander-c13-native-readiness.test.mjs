@@ -33,5 +33,33 @@ assert.equal(await r.projectResult(p,row,content({fileReadLineLimit:-1})),null);
 assert.equal(await r.projectResult(p,row,{content:[{type:'image',data:'secret'}]}),null);
 assert.equal(await r.projectResult(p,row,{isError:true,content:[{type:'text',text:'secret'}]}),null);
 const proc=await r.projectResult(p,processRow,{content:[{type:'text',text:'PID: 123, Command: /private/path/node --secret=DO_NOT_LEAK, CPU: 1.2, Memory: 2.3'}]});assert.deepEqual(proc,{processes:[{pid:123,name:'node',cpu:'1.2',memory:'2.3'}],omitted:0});
+// Existing exact consent screen receives the versioned mode only from a
+// compatible native registry. Legacy policy and explicit old proofs remain valid.
+const fs=await import('node:fs');const crypto=await import('node:crypto');
+const manifest=JSON.parse(fs.readFileSync(new URL('../../src/commander-tool-manifest.json',import.meta.url),'utf8'));
+const canon=x=>x===null||typeof x!=='object'?JSON.stringify(x):Array.isArray(x)?'['+x.map(canon).join(',')+']':'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+canon(x[k])).join(',')+'}';
+const writeDef=manifest.tools.find(t=>t.name==='create_directory');
+const writeRow={name:writeDef.name,policyDigest,schemaDigest:crypto.createHash('sha256').update(canon(writeDef.inputSchema)).digest('hex'),guard:writeDef.policy.guard,effect:writeDef.policy.effect};
+const corePin='8fa1acdbe03268749937a2bff39fc7c3004ad48ac7515fdfb8193d0a5b0eba35';
+const coreRegistry=createNativeReadiness(admin,corePin,()=>now);
+const current=structuredClone(good);current.capabilities.exact_native.motor_manifest_sha256=corePin;
+current.capabilities.exact_native.policies.push(policy(writeRow));
+current.capabilities.exact_native.proofs.push(proof(writeRow));
+d=structuredClone(current);
+assert.equal((await coreRegistry.exactToolsets.resolvePolicySet(p)).find(x=>x.tool===writeRow.name).constraints.confirmation_mode,undefined);
+d.capabilities.exact_native.policies.at(-1).persistent_file_mode='persistent_native_file_v1';
+assert.equal((await coreRegistry.exactToolsets.resolvePolicySet(p)).find(x=>x.tool===writeRow.name).constraints.confirmation_mode,'persistent_native_file_v1');
+assert.ok(await coreRegistry.exactReadiness.nativeProof(p,writeRow));
+for(const mutate of [
+ x=>x.capabilities.exact_native.policies.at(-1).persistent_file_mode='unrecognized',
+ x=>x.capabilities.exact_native.policies[0].persistent_file_mode='persistent_native_file_v1',
+ x=>x.capabilities.exact_native.motor_manifest_sha256=pin,
+ x=>x.capabilities.exact_native.policies.at(-1).authorized_roots=['C:/'],
+]){
+ d=structuredClone(current);d.capabilities.exact_native.policies.at(-1).persistent_file_mode='persistent_native_file_v1';mutate(d);
+ assert.equal(await coreRegistry.exactToolsets.resolvePolicySet(p),null);
+}
+d=structuredClone(good);
+console.log('PERSISTENT_NATIVE_FILE_POLICY_PROJECTION_PASS');
 console.log('C13_NATIVE_READINESS_PASS pin, heartbeat age, native session, explicit native-local boundary only, policy+proof exactness, owner/device/client/resource/scope/expiry, configuration/process projections');
 
