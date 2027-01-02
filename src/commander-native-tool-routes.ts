@@ -1,3 +1,4 @@
+import {CommanderObservability,nativeRouteFailure} from './commander-observability.js';
 import {createHash} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {SupabaseClient} from '@supabase/supabase-js';
@@ -29,21 +30,22 @@ async function body(req:IncomingMessage,max:number):Promise<Body>{
 /** Native-only ingress. The SQL owner verifies the same opaque device identity,
  * immutable consent/reservation, session, deadlines, decision and one-use claim.
  * This route never accepts a caller-selected RPC, owner, token digest or result error. */
-export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerResponse,url:URL,admin:Pick<SupabaseClient,'rpc'>|null,enabled:boolean,receiptV2Enabled=false):Promise<boolean>{
+export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerResponse,url:URL,admin:Pick<SupabaseClient,'rpc'>|null,enabled:boolean,receiptV2Enabled=false,observability?:CommanderObservability):Promise<boolean>{
  const toolset=/^\/device\/toolsets\/([^/]+)\/(preflight|confirm)$/.exec(url.pathname);
  const call=/^\/device\/calls\/([^/]+)\/(preflight|decide|claim|finish)$/.exec(url.pathname);
  const pendingSets=url.pathname==='/device/toolsets/pending';
  const pendingCalls=url.pathname==='/device/calls/approvals';
  if(!toolset&&!call&&!pendingSets&&!pendingCalls)return false;
- const fail=(s:number,error:string)=>{response(res,s,{ok:false,error});return true;};
+ const started=Date.now();let observedIdentity:{ownerId:string;deviceId:string}|null=null;
+ const action=toolset?.[2]??call?.[2]??'pending';
+ const target=toolset?.[1]??call?.[1];
+ const fail=async(s:number,error:string,sqlState?:string)=>{if(observability){const f=nativeRouteFailure(action,error,s);if(sqlState&&/^[0-9A-Z]{5}$/.test(sqlState))f.code='NATIVE_'+action.toUpperCase()+'_SQLSTATE_'+sqlState;void observability.error('native_gateway',f,observedIdentity,null,target??null,s,Date.now()-started);}response(res,s,{ok:false,error});return true;};
  if(url.search||req.headers.origin!==undefined)return fail(400,'invalid_native_request');
  const bearer=/^Bearer ([^\s]+)$/i.exec(String(req.headers.authorization??''))?.[1];
  if(!bearer||!OPAQUE.test(bearer))return fail(401,'unauthorized');
  if(!enabled||!admin)return fail(503,'native_exact_tools_not_ready');
- const action=toolset?.[2]??call?.[2]??'pending';
  const wantGet=action==='pending'||action==='preflight';
  if(req.method!==(wantGet?'GET':'POST'))return fail(405,'method_not_allowed');
- const target=toolset?.[1]??call?.[1];
  if(target&&!id(target))return fail(400,'invalid_identifier');
  const p_native_digest=digest(bearer);
  try{
@@ -60,6 +62,7 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
   }
   const identity=await admin.rpc('mcp_commander_native_device_identity',{p_access_digest:p_native_digest});
   if(identity.error||!identity.data)return fail(401,'unauthorized');
+  if(id(identity.data.user_id)&&id(identity.data.device_id))observedIdentity={ownerId:identity.data.user_id,deviceId:identity.data.device_id};
   let name:string;let args:Body={p_native_digest};
   if(pendingSets)name='mcp_commander_toolset_pending';
   else if(pendingCalls)name='mcp_commander_tool_pending_approvals';
@@ -76,7 +79,7 @@ export async function handleNativeToolRoutes(req:IncomingMessage,res:ServerRespo
    }
   }
   const result=await admin.rpc(name,args);
-  if(result.error)return fail(result.error.code==='42501'?403:result.error.code==='22023'?400:503,'native_exact_request_denied');
+  if(result.error)return fail(result.error.code==='42501'?403:result.error.code==='22023'?400:503,'native_exact_request_denied',result.error.code);
   if(action==='finish'&&result.data!==true)return fail(409,'terminal_receipt_conflict');
   if(action!=='claim'&&result.data===null)return fail(409,'native_exact_receipt_missing');
   // Negotiate only on the authenticated native claim. Existing JSON remains exact.
